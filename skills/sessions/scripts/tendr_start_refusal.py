@@ -4,7 +4,7 @@
 Over Remote Control the app refuses a new session in another folder and says only that the user can start it in
 the desktop app. On 2026-12-21 the model then opened it in its own folder (wrong CLAUDE.md, no project memory).
 This hook turns that refusal into the next step: it saves the brief the model meant to send to a file and gives
-the exact `tendr new ... --brief` command, or, with neither tmux nor herdr, the one fallback and what it loses.
+the exact `tendr new` command (`--brief` only for a task the user gave), or, with neither tmux nor herdr, the one fallback and what it loses.
 Silent for everything else; never fails.
 """
 
@@ -59,7 +59,7 @@ def advice(cwd, title, brief, tendr_py, tmux_ok, herdr_ok, here):
     if not cwd:
         return (
             "tendr: the app refused because this turn came over Remote Control. To open a session in another folder "
-            'from here, use `python3 {} new <folder> "<name>" --brief <file>` (tmux or herdr).'.format(tendr_py)
+            'from here, use `python3 {} new <folder> "<name>"` (tmux or herdr).'.format(tendr_py)
         )
     if tmux_ok or herdr_ok:
         cmd = "python3 {} new {} {} --in {}".format(
@@ -68,16 +68,16 @@ def advice(cwd, title, brief, tendr_py, tmux_ok, herdr_ok, here):
             shlex.quote(title or os.path.basename(cwd)),
             "tmux" if tmux_ok else "herdr",
         )
-        if brief:
-            cmd += " --brief " + shlex.quote(brief)
         return (
             "tendr: the app refused a new session in {cwd} because this turn came over Remote Control. Do not open it "
             "in this session's folder and do not send the user to the app. Run:\n  {cmd}\n"
-            "It opens the session in that folder (its CLAUDE.md and memory load), joins Remote Control, {brief}"
-            "and prints the phone link: give the user that link. If it stops at a folder-trust prompt, say so.".format(
+            "It opens the session in that folder (its CLAUDE.md and memory load), joins Remote Control "
+            "and prints the phone link: give the user that link. If it stops at a folder-trust prompt, say so.{brief}".format(
                 cwd=cwd,
                 cmd=cmd,
-                brief="types one line asking it to read the brief you meant to send (saved to {}), ".format(brief)
+                brief="\nIf the user only asked to open it, run it as it is: the session waits for the user's first message. "
+                "Only if the user gave the new session a task, add: --brief {} (the text you meant to send; the "
+                "session starts on it at once).".format(shlex.quote(brief))
                 if brief
                 else "",
             )

@@ -1073,9 +1073,10 @@ class StartRefusalHookTests(unittest.TestCase):
         self.assertFalse(self.h.is_refusal("Started session X (session_id: local_1)"))
         self.assertFalse(self.h.is_refusal("Not started: the folder does not exist"))
 
-    def test_gives_tendr_new_with_brief_when_tmux_is_there(self):
+    def test_gives_tendr_new_and_keeps_the_brief_for_a_task_the_user_gave(self):
         t = self.h.advice("/p/my project", "결제 API", "/b/x.md", "/t/tendr.py", True, False, "/p")
-        self.assertIn("new '/p/my project' '결제 API' --in tmux --brief /b/x.md", t)
+        self.assertIn("new '/p/my project' '결제 API' --in tmux\n", t)
+        self.assertIn("Only if the user gave the new session a task, add: --brief /b/x.md", t)
         self.assertIn("phone link", t)
 
     def test_uses_herdr_when_only_herdr(self):

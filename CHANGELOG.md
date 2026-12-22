@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.18] - 2026-12-23
+
+### Changed
+- A session the user only asked to open starts empty and waits for the user. When the app refused a new session over Remote Control, the hook always gave a command with `--brief`, so the new session began with an instruction the user never wrote. `--brief` is now offered only for a task the user gave.
+
 ## [0.9.17] - 2026-12-22
 
 ### Changed
