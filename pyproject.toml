@@ -1,0 +1,15 @@
+# Lint and format settings for tendr's Python (the plugin itself needs only Python 3.8+ and the standard library).
+[tool.ruff]
+line-length = 120
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "I", "UP"]
+ignore = ["UP031", "UP032"]  # str.format is kept: it reads the same on Python 3.8
+
+[tool.ruff.lint.pycodestyle]
+# Code is formatted to 120 columns; a user-facing message may run to 150 rather than be split mid-sentence.
+max-line-length = 150
+
+[tool.ruff.lint.isort]
+known-first-party = ["tendr_lib"]

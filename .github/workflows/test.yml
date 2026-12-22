@@ -1,0 +1,71 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.8", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # uv fetches any Python (runner images dropped 3.8, which tendr still supports)
+      - uses: astral-sh/setup-uv@v6
+      - name: unit tests (no tmux, herdr or Claude Code needed)
+        run: uv run --no-project --python ${{ matrix.python }} python -m unittest discover -s tests -v
+      - name: claude-clean drops desktop variables only
+        shell: bash
+        run: |
+          s=skills/sessions/scripts/claude-clean
+          test "$(CLAUDE_CODE_ENTRYPOINT=claude-desktop CLAUDE_CODE_DISABLE_CRON=1 CLAUDE_CONFIG_DIR=/x $s env | grep -cE '^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_DISABLE_CRON)=')" = 0
+          test "$(CLAUDE_CODE_ENTRYPOINT=claude-desktop CLAUDE_CONFIG_DIR=/x $s env | grep -c '^CLAUDE_CONFIG_DIR=')" = 1
+          test "$(CLAUDE_FOO=1 $s env | grep -c '^CLAUDE_FOO=')" = 1
+      - name: help runs
+        run: uv run --no-project --python ${{ matrix.python }} python skills/sessions/scripts/tendr.py -h
+
+  windows:
+    # Not supported yet: the tools must refuse loudly instead of reporting an empty, healthy-looking result,
+    # the liveness check must work, and the update-notice hook must stay silent and never fail.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: liveness check uses the Windows API
+        shell: bash
+        run: |
+          python -c "
+          import os, subprocess, sys
+          sys.path.insert(0, 'skills/sessions/scripts')
+          from tendr_lib.base import alive
+          assert alive(os.getpid()), 'own pid not alive'
+          p = subprocess.Popen([sys.executable, '-c', 'pass']); p.wait()
+          assert not alive(p.pid), 'ended pid alive'
+          print('alive ok')"
+      - name: commands refuse on Windows
+        shell: bash
+        run: |
+          for c in list status update; do
+            if out=$(python skills/sessions/scripts/tendr.py $c 2>&1); then echo "$c exited 0: $out"; exit 1; fi
+            echo "$out" | grep -q "does not support Windows" || { echo "$c: unexpected: $out"; exit 1; }
+          done
+          python skills/sessions/scripts/tendr.py where
+      - name: update-notice hook is silent and never fails
+        shell: bash
+        run: |
+          out=$(echo '{"session_id":"x"}' | sh hooks/notice.sh); test -z "$out"
+          out=$(echo 'not json' | sh hooks/notice.sh); test -z "$out"
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+      - run: ruff format --check .

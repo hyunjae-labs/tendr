@@ -1,0 +1,96 @@
+name: e2e
+
+# A real Claude Code session driven by tendr in tmux and in herdr, on Linux and macOS:
+# new -> clear + first message -> restart (same conversation) -> close -> restore (same conversation).
+# Needs the repository secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`); without it the job says so and stops.
+# Each backend costs two short model turns.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "skills/sessions/scripts/**"
+      - "tests/e2e/**"
+      - ".github/workflows/e2e.yml"
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+jobs:
+  token:
+    # A job of its own, so that without the secret the e2e jobs show as skipped (grey), never as passed.
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.t.outputs.ok }}
+    steps:
+      - id: t
+        env:
+          HAS: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [ "$HAS" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
+            echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set: e2e skipped. Add it with: gh secret set CLAUDE_CODE_OAUTH_TOKEN"
+            echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+
+  e2e:
+    needs: token
+    if: needs.token.outputs.ok == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install Claude Code
+        shell: bash
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: install tmux
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq tmux; else brew install tmux; fi
+          tmux -V
+      - name: install herdr
+        id: herdr
+        continue-on-error: true
+        shell: bash
+        run: |
+          # its installer can exit non-zero after a successful install (printf: I/O error when stdout is not a terminal),
+          # so success is judged by the binary answering
+          curl -fsSL https://herdr.dev/install.sh | sh > herdr-install.log 2>&1 || true
+          tail -5 herdr-install.log
+          for d in "$HOME/.local/bin" "$HOME/.herdr/bin" "$HOME/bin"; do
+            [ -x "$d/herdr" ] && { echo "$d" >> "$GITHUB_PATH"; "$d/herdr" --version; exit 0; }
+          done
+          echo "herdr binary not found after install"; exit 1
+      - name: versions
+        shell: bash
+        run: |
+          claude --version
+          herdr --version || true
+          claude auth status || true
+      - name: e2e in tmux
+        shell: bash
+        env:
+          TERM: xterm-256color
+        run: python3 tests/e2e/run_e2e.py --in tmux --ci
+      - name: e2e in herdr
+        if: always() && steps.herdr.outcome == 'success'
+        shell: bash
+        env:
+          TERM: xterm-256color
+        run: python3 tests/e2e/run_e2e.py --in herdr --ci
+      - name: logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          tmux ls || true
+          for f in ~/.claude/sessions/*.json; do echo "== $f"; cat "$f"; echo; done 2>/dev/null || true
+          ls -la ~/.config/herdr 2>/dev/null || true
+          tail -50 ~/.config/herdr/*.log 2>/dev/null || true

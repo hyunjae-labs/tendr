@@ -1,0 +1,12 @@
+#!/bin/sh
+# Start a command without the Claude desktop app's environment.
+# A tmux or herdr server first started from inside a desktop-app session keeps that session's variables
+# (CLAUDE_CODE_ENTRYPOINT=claude-desktop, CLAUDE_CODE_DISABLE_CRON, ANTHROPIC_BASE_URL, ...) and hands them to every
+# pane. A claude started there then records itself as a desktop session and runs with crons off (2026-12-21).
+# Only when those variables are present; CLAUDE_CONFIG_DIR is kept.
+if [ "$CLAUDE_CODE_ENTRYPOINT" = claude-desktop ] || [ -n "$CLAUDE_CODE_HOST_SESSION_ID" ]; then
+  for v in $(env | sed -nE 's/^((CLAUDE[A-Z0-9_]*)|ANTHROPIC_BASE_URL|AI_AGENT|MCP_SERVER_CONNECTION_BATCH_SIZE|MCP_CONNECTION_NONBLOCKING|__CFBundleIdentifier)=.*/\1/p'); do
+    [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"
+  done
+fi
+exec "$@"
