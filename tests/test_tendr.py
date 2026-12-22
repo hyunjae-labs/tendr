@@ -1097,6 +1097,57 @@ class StartRefusalHookTests(unittest.TestCase):
             self.assertIsNone(self.h.save_brief({}, d))
 
 
+class UpdateOrderTests(unittest.TestCase):
+    """0.9.19: one session first; the rest together only when it came back."""
+
+    def run_update(self, results):
+        import threading
+
+        shown, calls, now, peak, guard = [], [], [0], [0], threading.Lock()
+
+        def restart(name, shared):
+            with guard:
+                calls.append((name, shared))
+                now[0] += 1
+                peak[0] = max(peak[0], now[0])
+            time.sleep(0.05)
+            with guard:
+                now[0] -= 1
+            r = results[name]
+            if isinstance(r, Exception):
+                raise r
+            return r
+
+        good = tendr.restart_first_then_rest(list(results), restart, lambda d, r: shown.append(d))
+        return good, calls, shown, peak[0]
+
+    def test_first_alone_then_the_rest_together(self):
+        good, calls, shown, peak = self.run_update({n: "restarted: x" for n in "abcde"})
+        self.assertTrue(good)
+        self.assertEqual(calls[0], ("a", False))
+        self.assertTrue(all(shared for _, shared in calls[1:]))
+        self.assertEqual(sorted(shown), list("abcde"))
+        self.assertGreater(peak, 1)
+
+    def test_nothing_else_is_stopped_when_the_first_does_not_come_back(self):
+        for bad in ("NOT restarted: no new process", "still running 30s after SIGTERM", RuntimeError("tmux")):
+            good, calls, _, _ = self.run_update({"a": bad, "b": "restarted: x", "c": "restarted: x"})
+            self.assertFalse(good)
+            self.assertEqual(calls, [("a", False)])
+
+    def test_one_left_alone_is_not_the_proof(self):
+        good, calls, _, _ = self.run_update({"a": "not idle within 60s", "b": "NOT restarted: x", "c": "restarted: x"})
+        self.assertFalse(good)
+        self.assertEqual(calls, [("a", False), ("b", False)])
+
+    def test_a_later_failure_is_reported_and_stops_the_waiting_ones(self):
+        res = {"a": "restarted: x", "b": "NOT restarted: x"}
+        res.update({"n{}".format(i): "restarted: x" for i in range(40)})
+        good, calls, _, _ = self.run_update(res)
+        self.assertFalse(good)
+        self.assertLess(len(calls), len(res))
+
+
 class LostMessageHookTests(unittest.TestCase):
     """0.9.16: a desktop-app session holds a message from another permission mode, and it expires unseen."""
 

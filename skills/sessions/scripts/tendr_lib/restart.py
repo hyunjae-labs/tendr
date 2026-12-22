@@ -72,9 +72,12 @@ def outcome(r):
     return "soft"
 
 
-def do_restart(pid, wait_limit, force=False, verify=False, reconnect=True, quiet_since=None, early_check=True):
+def do_restart(
+    pid, wait_limit, force=False, verify=False, reconnect=True, quiet_since=None, early_check=True, shared=False
+):
     """Same conversation id, same name, same Remote Control link, same launch flags. Ended with SIGTERM so session
-    crons carry over. Refuses if background work is running (it would die) unless force."""
+    crons carry over. Refuses if background work is running (it would die) unless force. shared: `update` restarts
+    several at once; they share the lock with each other and still keep every other restart out."""
     try:
         with open(os.path.join(SESS_DIR, "{}.json".format(pid))) as fh:
             d = json.load(fh)
@@ -148,9 +151,9 @@ def do_restart(pid, wait_limit, force=False, verify=False, reconnect=True, quiet
 
     os.makedirs(STATE_DIR, exist_ok=True)
     lock = open(RESTART_LOCK, "w")
-    for _ in range(LOCK_WAIT_S):  # one restart at a time across auto mode, update and manual restarts
+    for _ in range(LOCK_WAIT_S):  # auto mode, `update` and manual restarts never overlap
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
             break
         except OSError:
             time.sleep(1)

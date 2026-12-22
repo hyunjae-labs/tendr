@@ -27,6 +27,7 @@ import shlex
 import shutil
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from tendr_lib import notice
 from tendr_lib.auto import cmd_auto
@@ -50,7 +51,7 @@ from tendr_lib.base import (
 )
 from tendr_lib.jobs import background_running, inventory, show_inventory
 from tendr_lib.process import launch_cmd
-from tendr_lib.restart import do_clear, do_restart, reconnect_pane, self_worker
+from tendr_lib.restart import do_clear, do_restart, outcome, reconnect_pane, self_worker
 from tendr_lib.sessions import (
     MUX,
     can_drive,
@@ -289,6 +290,43 @@ def cmd_restart_worker(a):
     log(do_restart(int(a.pid), 1800, a.force, a.verify, early_check=False))
 
 
+UPDATE_AT_ONCE = 8  # each new claude also starts its MCP servers
+
+
+def restart_first_then_rest(rows, restart, show):
+    """Restart one session; only when it came back, the rest at the same time. False (and nothing more is stopped)
+    as soon as one was stopped and did not come back: a broken new version must not take every session down."""
+
+    def run(d, shared):
+        try:
+            return restart(d, shared)
+        except Exception as e:  # it may have been stopped already
+            return "NOT restarted: {}: {}".format(type(e).__name__, e)
+
+    rows = list(rows)
+    while rows:
+        d = rows.pop(0)
+        r = run(d, False)
+        show(d, r)
+        if outcome(r) == "hard":
+            return False
+        if outcome(r) == "ok":
+            break  # one that was left alone proves nothing about the new version: try the next
+    good = True
+    if rows:
+        with ThreadPoolExecutor(UPDATE_AT_ONCE) as ex:
+            jobs = {ex.submit(run, d, True): d for d in rows}
+            for f in as_completed(jobs):
+                if f.cancelled():
+                    continue
+                show(jobs[f], f.result())
+                if outcome(f.result()) == "hard":
+                    good = False
+                    for j in jobs:
+                        j.cancel()
+    return good
+
+
 def cmd_update(a):
     inst = installed_version()
     stale = [d for d in sessions() if kind_of(d) in MUX and older(d.get("version"), inst)]
@@ -299,9 +337,16 @@ def cmd_update(a):
         print("- {} ({}){}".format(d.get("name"), d.get("version"), " · this session, last" if is_self(d) else ""))
     if a.dry_run or not stale:
         return
-    for d in others:
-        print("== {}".format(d.get("name")), flush=True)
-        print(do_restart(d["pid"], a.wait), flush=True)
+    others.sort(key=lambda d: d.get("status") != "idle")  # do not make everyone wait for a working one
+    good = restart_first_then_rest(
+        others,
+        lambda d, shared: do_restart(d["pid"], a.wait, shared=shared),
+        lambda d, r: print("== {}\n{}".format(d.get("name"), r), flush=True),
+    )
+    if not good:
+        sys.exit(
+            "stopped here: a session did not come back. The ones not listed above were left running; look at its pane"
+        )
     if me:
         lg = self_worker("restart", me[0], "")
         print("== this session restarts after the turn ends. Log: {}".format(lg))

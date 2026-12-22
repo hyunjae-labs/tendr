@@ -276,6 +276,11 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 - **Decision:** the launchd job uses `WatchPaths` on the `claude` on the PATH (the link the installer repoints), its folder and the native installer's `versions` folder, plus `RunAtLoad`. A pass that leaves sessions waiting for something that passes (idle, quiet, a cron, the pause after a failure) starts one detached follow-up in `every_min` minutes (one at a time, pid in `auto-followup.pid`); a session given up on does not keep it going. Linux cron cannot watch, so it stays on an interval.
 - **Verified:** 2026-12-21 with a throwaway launchd job: loading ran it once, repointing the link ran it, 15 s of no change ran nothing, an unrelated file in the watched folder ran it (a cheap no-op pass for tendr).
 
+### 38. `update`: one first, then the rest together
+
+- **Problem:** restarting nine sessions one after another took about two minutes, and the order protected nothing: a session that did not come back did not stop the next one from being stopped.
+- **Decision (2026-12-23):** one session goes first (an idle one; one that is left alone does not count). When it is back, the rest restart at the same time, at most 8. As soon as one was stopped and did not come back, no waiting one is started and this session is not restarted either. The parallel restarts hold the restart lock shared, so auto mode and a manual restart still never overlap with them.
+
 ---
 
 ## Other things worth knowing

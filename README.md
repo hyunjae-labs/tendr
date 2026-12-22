@@ -136,7 +136,7 @@ A session is named by its name, tmux session name, pid or the start of its sessi
 | Command | What it does |
 |---|---|
 | `restart <s>` | waits until idle, restarts with the same conversation, link, name and options; works on itself too (after this turn). Not for desktop-app sessions |
-| `update` | restarts every idle session on an old version, one by one; itself last |
+| `update` | restarts every idle session on an old version: one first, then the rest together once it came back; itself last |
 | `reconnect <s>` · `reconnect --all` | reopens dropped Remote Control links |
 | `clear <s> [--then text]` | `/clear`, optionally followed by a first message |
 | `new <folder> <name> [--in tmux\|herdr] [--brief file]` | opens a named session with Remote Control on, checks the link and prints it; `--brief` makes it read a file first and checks the line was submitted |
