@@ -1,6 +1,6 @@
 name: e2e
 
-# A real Claude Code session driven by tendr in tmux and in herdr, on Linux and macOS:
+# A real Claude Code session driven by tendr in tmux and in herdr, on Linux (and macOS when started by hand):
 # new -> clear + first message -> restart (same conversation) -> close -> restore (same conversation).
 # Needs the repository secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`); without it the job says so and stops.
 # Each backend costs two short model turns.
@@ -39,7 +39,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS only when started by hand: its runners are often not assigned within 15 minutes, which GitHub reports
+        # as a failure. Before a release the same tests run on the author's Mac (docs/DESIGN.md, 39).
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:

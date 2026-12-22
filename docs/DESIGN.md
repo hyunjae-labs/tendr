@@ -281,6 +281,11 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 - **Problem:** restarting nine sessions one after another took about two minutes, and the order protected nothing: a session that did not come back did not stop the next one from being stopped.
 - **Decision (2026-12-23):** one session goes first (an idle one; one that is left alone does not count). When it is back, the rest restart at the same time, at most 8. As soon as one was stopped and did not come back, no waiting one is started and this session is not restarted either. The parallel restarts hold the restart lock shared, so auto mode and a manual restart still never overlap with them.
 
+### 39. macOS tests run on the author's Mac, not on every push
+
+- **Problem:** GitHub's macOS runners were often not assigned within 15 minutes ("The job was not acquired by Runner of type hosted"), and each time the whole run was reported as failed with nothing wrong in the code.
+- **Decision (2026-12-23):** a push tests Linux and Windows. macOS runs on GitHub only when started by hand (`gh workflow run test.yml`, `gh workflow run e2e.yml`). Before a release, run on the Mac: `uv run --no-project --python 3.8 python -m unittest discover -s tests`, the same with 3.12, and `python3 tests/e2e/run_e2e.py --in tmux --parent <a trusted folder>` (and `--in herdr`) when the scripts changed.
+
 ---
 
 ## Other things worth knowing

@@ -228,14 +228,14 @@ Linux has no launchd: `auto on` prints a cron line instead (cron cannot watch a 
 | | macOS | Linux | Windows |
 |---|---|---|---|
 | Supported | ✅ | ✅ | ❌ not yet: commands refuse to run, the hook stays silent (CI checks this) |
-| Unit tests (Python 3.8 · 3.12) | ✅ CI | ✅ CI | — |
-| Real-session test (tmux · herdr) | ✅ CI + the author's Mac | ✅ CI | — |
+| Unit tests (Python 3.8 · 3.12) | ✅ the author's Mac, before a release | ✅ CI | — |
+| Real-session test (tmux · herdr) | ✅ the author's Mac | ✅ CI | — |
 | Update notice (hook) | ✅ checked with a real session | ✅ CI (unit tests) | — |
 | Remote Control (phone) | ✅ used daily | not checked | — |
 | Auto mode | ✅ launchd | prints a cron line (not checked) | — |
 | Desktop app | ✅ | not applicable | — |
 
-The real-session test (`tests/e2e/run_e2e.py`) starts an actual Claude Code session and goes through open → answer a first message → restart (same conversation) → close → restore (same conversation), checking the session files Claude Code writes rather than tendr's output. It runs in GitHub Actions on Linux and macOS whenever the scripts change.
+The real-session test (`tests/e2e/run_e2e.py`) starts an actual Claude Code session and goes through open → answer a first message → restart (same conversation) → close → restore (same conversation), checking the session files Claude Code writes rather than tendr's output. It runs in GitHub Actions on Linux whenever the scripts change; macOS there is started by hand (its runners are often not available).
 
 tendr reads Claude Code's screen (the status line, the rules around the input box, text colours), which can change between versions. What it reads is kept in one place, with the version each part was checked on. Last checked: Claude Code 2.1.353, herdr 0.9.5, tmux 3.6.
 

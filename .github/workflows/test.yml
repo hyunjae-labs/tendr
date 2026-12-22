@@ -1,6 +1,7 @@
 name: test
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -10,7 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS only when started by hand: its runners are often not assigned within 15 minutes, which GitHub reports
+        # as a failure. Before a release the same tests run on the author's Mac (docs/DESIGN.md, 39).
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         python: ["3.8", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
