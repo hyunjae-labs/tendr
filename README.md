@@ -218,7 +218,7 @@ Linux has no launchd: `auto on` prints a cron line instead (cron cannot watch a 
 
 ## What tendr does not do
 
-- **Signing in.** Claude does not type sign-in codes for the user. When the login is empty, `tendr status` says so, and the user runs `claude auth login` in a terminal.
+- **Signing in.** Claude does not type sign-in codes for the user unless the user's own instructions allow it. When the login is empty, `tendr status` says so, and the user runs `claude auth login` in a terminal.
 - **Opening desktop-app sessions, changing their name or model, archiving them.** That is done with the app's session tools; the skill tells Claude how.
 
 ---

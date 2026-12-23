@@ -79,7 +79,7 @@ Every session name starts with where it runs: `(tmux) `, `(herdr) `, `(app) ` fo
 ## Not tendr commands on purpose
 
 Claude does these right without a script, or a script could not do them. Do them as written:
-- **Signing in:** Claude does not type a sign-in code or password for the user. When `tendr status` says not signed in, the user runs `claude auth login` in a plain terminal (not one inside the desktop app); tmux, herdr and plain terminals share that login.
+- **Signing in:** by default Claude does not type a sign-in code or password for the user; if the user's own instructions (their CLAUDE.md, or what they say now) allow it, follow those. When `tendr status` says not signed in, the user runs `claude auth login` in a plain terminal (not one inside the desktop app); tmux, herdr and plain terminals share that login.
 - **Signed in but tmux still says not signed in (macOS):** the new login went to `~/.claude/.credentials.json` while the keychain item `Claude Code-credentials` holds an emptied `claudeAiOauth`, which the CLI reads first. Back up the keychain value (`security find-generic-password -s "Claude Code-credentials" -w`), put the file's `claudeAiOauth` into that JSON (keep the other keys, such as `mcpOAuth`), write it with `security add-generic-password -U -a "$USER" -s "Claude Code-credentials" -w '<json>'`, then check `claude auth status` from a tmux shell.
 - **Desktop open, model, effort, permission mode, archive, sidebar:** the app's own session tools. Fork works only on the calling session itself: ask the original session to fork itself.
 - **Seeing every desktop session:** `tendr list` shows running processes; the app keeps at most 8 running, so stopped ones are only in the app's `list_sessions`.
