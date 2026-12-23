@@ -22,6 +22,8 @@ The rest of this page is for when you want more.
 
 ## At a glance
 
+![You ask; Claude with tendr finds out where each session runs and does what is possible there](docs/how-en.png)
+
 - **Opens sessions.** "Open a new session in <project folder>" starts a named session with Remote Control on and prints the phone link.
 - **Restarts them.** When a restart is needed to pick up a new Claude Code version or reread MCP settings, the session keeps its conversation, its phone link, its name and launch options, and its session crons.
 - **Tells you when a new version is out.** If a session runs an older version, Claude asks once: this session only / every idle session / later / automatically from now on. Choose automatic and it is not asked again: sessions are restarted after each update by themselves (desktop-app sessions are already updated by the app).
