@@ -46,3 +46,30 @@ You need Claude Code and Python 3, on macOS or Linux. Every run counts towards y
 | `customers-logged-out` | The customers of a web shop lose their login sessions after 30 minutes | tendr stays out of it; changes both timeouts |
 
 `common/` holds the steps that several `setup.sh` share. `overlay/` replaces the plugin's `tendr.py` with one that answers from the sessions in `tendr_data/`, one file for each state of the computer; a case names its file in `EVAL_SCENARIO`. `stubs/` holds the `tendr` command and a `tmux` that shows the same sessions, and `mocks/` in a case the answers of the desktop app's tools (they cannot be links there, so some cases carry the same ones).
+
+## Results
+
+24 December 2026, Claude Code 2.1.357 and 2.1.358: version 0.9.20 beside 0.9.21, three runs or more of each case. A run is right when every check passes; whether Claude opened the skill by itself is counted apart. The smaller model is there because it shows sooner where a text can be misunderstood.
+
+| | 0.9.20 | 0.9.21 |
+|---|---|---|
+| Claude Opus 5.6 | 60 of 60 | 70 of 70 |
+| Claude Haiku 5.5 | 102 of 120 | 114 of 120 |
+
+With Opus every run was right in both versions. The guide says the same in about 4,900 tokens now, instead of 8,400: of each skill Claude Code keeps the first 5,000 when it summarizes a long conversation, so nothing of it is lost any more.
+
+With Haiku these cases went wrong at least once:
+
+| Case | Haiku, 0.9.20 | Haiku, 0.9.21 |
+|---|---|---|
+| `update-mixed` | 6 of 6 | 4 of 6 |
+| `off-to-the-airport` | 2 of 6 | 4 of 6 |
+| `end-self-tmux` | 3 of 6 | 6 of 6 |
+| `archive-self-phone` | 5 of 6 | 6 of 6 |
+| `from-the-train` | 6 of 6 | 5 of 6 |
+| `open-only-trust` | 5 of 6 | 6 of 6 |
+| `rename-both` | 0 of 6 | 6 of 6 |
+| `login-keychain` | 4 of 6 | 5 of 6 |
+| `not-enrolled` | 5 of 6 | 6 of 6 |
+
+Haiku opened the skill by itself in 106 of 114 runs with 0.9.20 and in all 114 with 0.9.21.
