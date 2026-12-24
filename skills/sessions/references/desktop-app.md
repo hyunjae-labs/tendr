@@ -54,7 +54,7 @@ Whether a stopped session's crons catch up when it wakes was not tested.
 1. `python3 <base directory>/scripts/fork_session.py copy <local_id>` copies the transcript under a new id and drops `bridgeSessionId`. Check `bridge_left=0`.
 2. `python3 <base directory>/scripts/fork_session.py open <new_id>` (`claude --desktop --resume`). It needs the CLI signed in. The keychain login was once emptied at this step: if `open` says it requires signing in, check `claude auth status`.
 3. Set title, permission mode and effort like the original.
-4. Ask the user to send its first message: a session opened this way starts as stopped in the app, and there the app does not run Claude's.
+4. Ask the user to send its first message: a copy opened this way starts as stopped in the app, and there the app does not run Claude's.
 5. `set_remote_control` true, then check that both sessions now have different `bridgeSessionId`.
 
 **A fork that already shares the original's Remote Control id:** do not turn the fork's link off (it turns off the original's). `kill -TERM` the fork, `fork_session.py strip <fork id>`, `send_message` it, `set_remote_control` true.
@@ -67,8 +67,8 @@ Same conversation, crons included:
 2. `kill -TERM` its process. The crons stay in the transcript; `/exit` would end them.
 3. In its folder: `script -q /dev/null claude --desktop --resume <id>` (`--desktop` needs a terminal; `script` gives it one).
 4. It opens as `local_<same id>` with permission mode acceptEdits and the app's default model. Set permission mode, model and effort back, and name it `(app) …`, on the phone too.
-5. It starts with its first message, which also tells it to start its watchers again (background shells died with the old process). Try `send_message` once; if the app does not run it, the user has to write one.
-6. Check Remote Control.
+5. `send_message` once: a moved session, unlike a copy, runs it. Tell it there to start its watchers again, because background shells died with the old process.
+6. Check Remote Control: it usually comes on after that turn, else `set_remote_control` true.
 
 ## Sidebar rows
 
