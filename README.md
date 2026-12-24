@@ -22,8 +22,6 @@ The rest of this page is for when you want more.
 
 ## At a glance
 
-![You ask; Claude with tendr finds out where each session runs and does what is possible there](docs/how-en.png)
-
 - **Opens sessions.** "Open a new session in <project folder>" starts a named session with Remote Control on and prints the phone link.
 - **Restarts them.** When a restart is needed to pick up a new Claude Code version or reread MCP settings, the session keeps its conversation, its phone link, its name and launch options, and its session crons.
 - **Tells you when a new version is out.** If a session runs an older version, Claude asks once: this session only / every idle session / later / automatically from now on. Choose automatic and it is not asked again: sessions are restarted after each update by themselves (desktop-app sessions are already updated by the app).
@@ -35,6 +33,24 @@ The rest of this page is for when you want more.
 You use it by asking Claude in plain words.
 
 > Open a new session in <project folder> · Restart every session on an old version · How much memory are the sessions using? · What would I lose if I closed <session name>? · Reconnect the sessions whose remote link dropped · I rebooted, bring my sessions back
+
+---
+
+## Architecture
+
+<img src="docs/architecture-en.png" width="520" alt="Claude Code follows the sessions skill and runs tendr.py, which reads session files, kernel data and the screen, then restarts with SIGTERM and claude --resume">
+
+| Part | What it does | Built with |
+|---|---|---|
+| `sessions` skill | turns plain words into the right command | Claude Code plugin |
+| `tendr.py` | finds sessions, checks that they are idle, restarts, restores | Python standard library |
+| 3 hooks | tell about an old version, a refused session, a message that was not run | `UserPromptSubmit`, `PostToolUse` |
+| Terminal | reads the screen and types | tmux, herdr CLI |
+
+- **Where a session runs is decided from process data**: `~/.claude/sessions/<pid>.json` together with the launch options and environment read from the kernel (`KERN_PROCARGS2` on macOS, `/proc` on Linux).
+- **SIGTERM instead of `/exit`.** `/exit` marks a session's crons as ended, and `--resume` does not bring them back.
+- **Success is a new session file.** The screen may still show what was there before, so a restart counts only when a file with the same `sessionId` and a new PID appears.
+- **A session can restart itself.** The worker runs in a tmux session of its own, so it outlives the session it restarts.
 
 ---
 
@@ -186,7 +202,7 @@ A macOS launchd job watches the `claude` executable. **When Claude Code is updat
 It waits (skips the session) if any of these holds:
 
 - the session is working
-- it was used in the last 15 minutes (phone messages included), or someone is looking at its tmux window
+- it was used in the last 15 minutes (phone messages included), or someone was active in an attached tmux client within that time
 - background shells, subagents or workflows are running, or a `/loop` wakeup is pending
 - one of its crons is about to run or has just run
 - the input box has unsent text, or no input box is visible
@@ -257,7 +273,7 @@ With several Claude Code sessions open, you start wanting Claude to manage the s
 - **Updates do not reach running sessions.** A new version is installed but tmux sessions keep the old one until restarted, and `/restart` is refused while Remote Control is connected.
 - **Remote Control links drop.** When trusted devices arrived in December 2026, every link made before then dropped at once and had to be made again.
 
-tendr puts this into one tool and a guide Claude reads. Every rule comes from a failure that actually happened, with when and on which version it was seen, in [docs/DESIGN.md](docs/DESIGN.md).
+tendr puts this into one tool and a guide Claude reads. Most rules come from failures that actually happened, with when and on which version it was seen, in [docs/DESIGN.md](docs/DESIGN.md).
 
 **How it differs from what exists.** Claude Code's `/restart` restarts only the session it is typed in, and only without Remote Control. `claude respawn --all` is for background (`--bg`) sessions. [hivemux](https://github.com/hivemux/hivemux) and [claude-mux](https://github.com/christinoleo/claude-mux) resume idle tmux sessions after an update. tendr is built for **Claude opening, restarting and tidying sessions across environments for you**, the same at the Mac and from the phone.
 

@@ -242,7 +242,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 ### 32. Finding a session's herdr pane
 
 - **Problem:** a Claude Code session running inside herdr (herdr.dev, a terminal workspace manager for coding agents) has no `tmux` field in its session file; it looked like a plain terminal session that nothing can drive.
-- **Decision:** herdr injects `HERDR_PANE_ID`, `HERDR_SOCKET_PATH`, `HERDR_SESSION` and `HERDR_BIN_PATH` into each pane, so they are in the Claude process's environment. tendr reads that environment (`KERN_PROCARGS2` on macOS, `/proc/<pid>/environ` on Linux) and drives exactly that pane on exactly that server, with `HERDR_SOCKET_PATH` set for the herdr CLI: `pane read --source recent --ansi` (colour included, so the grey suggestion is still told apart from typed text), `pane send-text`, `pane send-keys enter|esc|ctrl+u`, `pane process-info` (the session's pid must be in the pane's foreground), `pane close`. Other herdr sessions of the user are never addressed. A tmux pane inside herdr, or herdr inside tmux, is caught by the ownership check: the pane's process must be the session's parent (tmux) or in its foreground (herdr).
+- **Decision:** herdr injects `HERDR_PANE_ID`, `HERDR_SOCKET_PATH`, `HERDR_SESSION` and `HERDR_BIN_PATH` into each pane, so they are in the Claude process's environment. tendr reads that environment (`KERN_PROCARGS2` on macOS, `/proc/<pid>/environ` on Linux) and drives exactly that pane on exactly that server, with `HERDR_SOCKET_PATH` set for the herdr CLI: `pane read --source visible --ansi` (`recent-unwrapped` for more than one screen) (colour included, so the grey suggestion is still told apart from typed text), `pane send-text`, `pane send-keys enter|esc|ctrl+u`, `pane process-info` (the session's pid must be in the pane's foreground), `pane close`. Other herdr sessions of the user are never addressed. A tmux pane inside herdr, or herdr inside tmux, is caught by the ownership check: the pane's process must be the session's parent (tmux) or in its foreground (herdr).
 - **Self-restart:** herdr has no detached pane to run a waiting worker in, so a non-tmux session's worker is a detached process (`start_new_session`) that outlives the session.
 - **Verified:** herdr 0.9.5, macOS, 2026-12-20: classified, read, typed into, restarted 2.1.349 → 2.1.353 with the same conversation and link, auto-updated by the launchd job, self-restarted (5 s), closed.
 
@@ -303,7 +303,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 
 ### 42. Messaging other sessions
 
-- **Decision (user, 2026-12-23):** opening, waking or finding a session is no reason to send it a message; when the user only asked to open one, the user writes the first message. The cause is note 16: a message between two permission modes is held and dropped, and a session opened from the phone starts in a lower mode (2026-12-22).
+- **Decision:** opening, waking or finding a session is no reason to send it a message; when the user only asked to open one, the user writes the first message. The cause is note 16: a message between two permission modes is held and dropped, and a session opened from the phone starts in a lower mode (2026-12-22).
 
 ### 43. What the app refuses over Remote Control
 
