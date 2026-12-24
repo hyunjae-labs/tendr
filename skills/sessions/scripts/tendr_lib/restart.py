@@ -1,5 +1,6 @@
 """Restarting, relinking, clearing a session in place, with the last safety look right before acting."""
 
+import contextlib
 import json
 import os
 import shlex
@@ -253,6 +254,33 @@ def self_worker(kind, d, extra):
             close_fds=True,
         )
     return lg
+
+
+@contextlib.contextmanager
+def no_restart_now():
+    """Hold the restart lock if it is free. Yields False when a restart is running."""
+    import fcntl
+
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(RESTART_LOCK, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+        else:
+            yield True
+
+
+def exit_session(d):
+    """Type /exit (which also ends its crons) into a session that was just checked. True once its process is gone."""
+    p = pane_of(d)
+    p.key("esc")
+    type_line(p, "/exit")
+    for _ in range(30):
+        if not alive(d["pid"]):
+            return True
+        time.sleep(1)
+    return False
 
 
 def do_clear(d, wait, then=None):

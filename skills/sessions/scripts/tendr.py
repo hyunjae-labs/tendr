@@ -30,7 +30,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from tendr_lib import notice
+from tendr_lib import archived, notice
 from tendr_lib.auto import cmd_auto
 from tendr_lib.base import (
     HOME,
@@ -50,9 +50,9 @@ from tendr_lib.base import (
     tmux_has,
     to_epoch,
 )
-from tendr_lib.jobs import archived_on_phone, background_running, inventory, show_inventory
+from tendr_lib.jobs import background_running, inventory, phone_archive, show_inventory
 from tendr_lib.process import launch_cmd
-from tendr_lib.restart import do_clear, do_restart, outcome, reconnect_pane, self_worker
+from tendr_lib.restart import do_clear, do_restart, exit_session, outcome, reconnect_pane, self_worker
 from tendr_lib.sessions import (
     MUX,
     can_drive,
@@ -172,7 +172,7 @@ def cmd_list(a):
             tag.append("this session")
         tag.append(
             "archived on the phone, still running"
-            if archived_on_phone(d)
+            if phone_archive(d)
             else "remote"
             if d.get("bridgeSessionId")
             else "no remote"
@@ -238,7 +238,7 @@ def cmd_status(a):
         if k == "desktop":
             desk.append("{} ({})".format(label(d), d.get("version")))
             continue
-        if archived_on_phone(d):
+        if phone_archive(d):
             away.append(label(d))
             continue
         if older(d.get("version"), inst):
@@ -249,6 +249,8 @@ def cmd_status(a):
     print("Remote Control dropped (reconnect --all):", ", ".join(down) or "none")
     if away:
         print("archived on the phone, still running (close --archived ends them):", ", ".join(away))
+    if archived.is_on():
+        print("sessions archived on the phone are closed by themselves (close --archived --auto 0 turns it off)")
     print(".mcp.json changed after start (restart to load):", ", ".join(mcp) or "none")
     if desk:
         print("desktop app sessions (the app applies updates itself):", ", ".join(desk))
@@ -344,7 +346,7 @@ def cmd_update(a):
     inst = installed_version()
     stale = [d for d in sessions() if kind_of(d) in MUX and older(d.get("version"), inst)]
     me = [d for d in stale if is_self(d)]
-    away = [d for d in stale if not is_self(d) and archived_on_phone(d)]
+    away = [d for d in stale if not is_self(d) and phone_archive(d)]
     stale = [d for d in stale if d not in away]
     others = [d for d in stale if not is_self(d)]
     print("installed {} · {} tmux/herdr session(s) on an older version".format(inst, len(stale)))
@@ -376,7 +378,7 @@ def cmd_update(a):
 
 def cmd_reconnect(a):
     if a.all:
-        targets = [d for d in sessions() if rc_dropped(d) and not archived_on_phone(d)]
+        targets = [d for d in sessions() if rc_dropped(d) and not phone_archive(d)]
     elif a.session:
         targets = [find(a.session)]
     else:
@@ -742,13 +744,20 @@ def new_in_herdr(a):
 def cmd_close(a):
     if bool(a.session) == a.archived:
         sys.exit("give one session, or --archived")
+    if a.auto is not None:
+        if not a.archived:
+            sys.exit("--auto goes with --archived")
+        return archived.switch(a.auto == "1")
     if not a.archived:
         return close_one(find(a.session), a)
-    rows = [d for d in sessions() if not is_self(d) and archived_on_phone(d)]
+    rows = [d for d in sessions() if not is_self(d) and phone_archive(d)]
     if not rows:
         print("no tmux or herdr session was archived on the phone")
     for d in rows:
         inv = inventory(d)
+        if a.yes and phone_archive(d) == "used since":
+            print("{}: not closed, it was used again since it was archived (close it by name)".format(label(d)))
+            continue
         if a.yes and (background_running(inv) or inv["crons"] or inv["wakeup"]):
             print(
                 "{}: not closed, this would end with it (close it by name):\n{}".format(label(d), show_inventory(inv))
@@ -778,14 +787,9 @@ def close_one(d, a):
     why = safe_to_type(d)
     if why:
         sys.exit("{}: not closed".format(why))
-    p.key("esc")
-    type_line(p, "/exit")  # /exit on purpose: closing should also end its crons
-    for _ in range(30):
-        if not alive(d["pid"]):
-            break
-        time.sleep(1)
-    print("closed" if not alive(d["pid"]) else "still running: look at the pane")
-    if a.kill and not alive(d["pid"]):
+    ended = exit_session(d)
+    print("closed" if ended else "still running: look at the pane")
+    if a.kill and ended:
         print(p.close())
 
 
@@ -1256,11 +1260,17 @@ def main():
         action="store_true",
         help="every session archived on the phone that has no cron or background work",
     )
+    p.add_argument(
+        "--auto",
+        choices=["0", "1"],
+        help="with --archived: 1 closes them without being asked from now on, once quiet (macOS); 0, the default, does not",
+    )
     p.add_argument("--yes", action="store_true", help="close it; without this, only show what ends with it")
     p.add_argument(
         "--kill", action="store_true", help="also close its pane (the tmux session too if that was its only pane)"
     )
     p.add_argument("--wait", type=int, default=60, help="seconds to wait for it to be idle (default 60)")
+    sp.add_parser(archived.RUN)
     p = sp.add_parser("stop", help="end a desktop-app or terminal session's process (SIGTERM, when idle)")
     p.add_argument("session")
     p.add_argument("--yes", action="store_true", help="stop it; without this, only show what dies with it")
@@ -1350,6 +1360,7 @@ def run(a):
         "_clear_worker": cmd_clear_worker,
         "new": cmd_new,
         "close": cmd_close,
+        archived.RUN: lambda a: archived.close_archived(),
         "stop": cmd_stop,
         "restore": cmd_restore,
         "notice": cmd_notice,

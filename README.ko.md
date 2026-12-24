@@ -145,6 +145,7 @@ tendr이 여는 세션은 이름 앞에 어디서 도는지 붙습니다. 휴대
 | `restore [--run id …] [--in tmux\|herdr]` | 재부팅 뒤: 최근에 쓰였는데 지금 안 도는 세션을 보여 주고, 고른 것을 같은 대화·이름(직접 정한 이름, 없으면 앱 제목이나 자동 제목에 환경 접두사)·원격 연결로 이어 켜고 휴대폰 링크를 출력. 데스크톱 앱 세션이 지금 쓰는 대화는 앱에 맡김(어느 세션인지 알려 줌) |
 | `close <s> --yes [--kill]` | 사라지는 것을 먼저 보여 준 뒤 닫음 |
 | `close --archived [--yes] [--kill]` | 휴대폰에서 보관한 세션을 모두 닫음. 보관은 목록에서 숨기기만 하고 세션은 계속 돌기 때문. 예약이나 백그라운드 작업이 있는 세션은 남겨 두니 이름을 대고 닫으면 됨 |
+| `close --archived --auto 1` · `0` | `1`이면 앞으로 보관한 세션을 저절로 닫음. 기본은 `0`('보관하면 꺼지게') |
 | `auto on\|off\|status` | 자동 모드('새 버전이 나오면') |
 
 **데스크톱 앱 · 일반 터미널 세션**
@@ -262,13 +263,32 @@ tendr은 이걸 하나의 도구와 Claude가 읽는 설명서로 묶었습니�
 
 ---
 
+## 보관하면 꺼지게
+
+휴대폰에서 tmux나 herdr 세션을 보관하면 목록에서만 사라집니다. 컴퓨터에서도 꺼지게 하려면 한 번만 켜 두세요(macOS).
+
+```
+tendr close --archived --auto 1    # 0이면 끔(기본)
+```
+
+5분마다 살펴서, 보관했고 5분 동안 조용한 세션을 창과 함께 닫습니다. 대화는 남아 있어서 `tendr restore`로 되살릴 수 있습니다. 목록에서 삭제한 세션도 보관한 것으로 봅니다. 다음은 닫지 않습니다.
+
+- 일하는 중이거나, 백그라운드 작업이나 예약이 있는 세션
+- 보내지 않은 글이 있거나, 누군가 그 tmux 창을 쓰고 있는 세션
+- 보관한 뒤에 컴퓨터에서 다시 말을 건 세션
+- `tendr auto exclude`로 빼 둔 세션
+
+무엇을 닫았는지는 `~/.claude/tendr/auto.log`에 남습니다.
+
+---
+
 ## 개발
 
 ```
 skills/sessions/SKILL.md            Claude가 읽는 설명서(언제, 어떻게 쓰는지, 지킬 것)
 skills/sessions/references/         드물게 하는 일의 순서(데스크톱 앱 세션, 로그인 복구)
 skills/sessions/scripts/tendr.py    명령줄
-skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions → jobs → restart → auto · notice
+skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions → jobs → restart → auto → archived · notice
 skills/sessions/scripts/tendr_notice.py  업데이트 알림 훅이 부르는 진입 파일
 hooks/hooks.json                    업데이트 알림 훅(UserPromptSubmit), 앱이 원격 중 다른 폴더를 거절하면
                                     `new` 명령을 알려 주는 훅(start_session), 권한 모드가 달라

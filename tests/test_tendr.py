@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "skills", "sessions", "scripts"))
 import tendr  # noqa: E402
 
-from tendr_lib import auto, base, jobs, notice, process, restart, sessions, terminal  # noqa: E402
+from tendr_lib import archived, auto, base, jobs, notice, process, restart, sessions, terminal  # noqa: E402
 
 
 class _All:
@@ -115,7 +115,7 @@ class ArchivedOnPhone(unittest.TestCase):
         try:
             with mock.patch.object(jobs, "transcript_of", lambda sid: f.name):
                 with mock.patch.object(jobs, "kind_of", lambda d: kind):
-                    return jobs.archived_on_phone({"sessionId": "s", "bridgeSessionId": "session_1"})
+                    return jobs.phone_archive({"sessionId": "s", "bridgeSessionId": "session_1"})
         finally:
             os.unlink(f.name)
 
@@ -140,6 +140,66 @@ class ArchivedOnPhone(unittest.TestCase):
     def test_only_tmux_and_herdr(self):
         self.assertFalse(self.check([("system", self.ENDED)], kind="desktop"))
 
+    def test_written_to_after_it_was_archived(self):
+        import tempfile
+        from unittest import mock
+
+        human = json.dumps({"type": "user", "origin": {"kind": "human"}, "message": {"content": "go on"}})
+        job = json.dumps({"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "done"}})
+        ended = json.dumps({"type": "system", "content": self.ENDED})
+        for lines, want in (([human, ended, job], "archived"), ([ended, human], "used since")):
+            with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+                f.write("\n".join(lines))
+                f.flush()
+                with mock.patch.object(jobs, "transcript_of", lambda sid, n=f.name: n):
+                    with mock.patch.object(jobs, "kind_of", lambda d: "tmux"):
+                        self.assertEqual(jobs.phone_archive({"sessionId": "s"}), want)
+
+    def test_closing_by_itself(self):
+        """Closes the archived, quiet session. One case for each reason to leave a session open."""
+        import contextlib
+        from unittest import mock
+
+        now = time.time()
+        quiet = {"status": "idle", "idle_since": now - 3600, "draft": "", "pane_problem": None}
+        cases = {
+            "quiet": ({}, "archived", [], True),
+            "not archived": ({}, None, [], False),
+            "used since": ({}, "used since", [], False),
+            "cron": ({}, "archived", [{"id": "c"}], False),
+            "busy": ({"status": "busy"}, "archived", [], False),
+            "just used": ({"idle_since": now - 60}, "archived", [], False),
+            "draft": ({"draft": "half a"}, "archived", [], False),
+            "background": ({"background": True}, "archived", [], False),
+            "excluded": ({}, "archived", [], False),
+        }
+        for name, (facts, state, crons, closed) in cases.items():
+            done = []
+            fakes = {
+                "sessions": lambda name=name: [{"name": name, "sessionId": "s", "pid": 1}],
+                "auto_conf": lambda strict: dict(auto.AUTO_DEFAULTS, exclude=["excluded"]),
+                "picked": lambda d, names: d["name"] in names,
+                "phone_archive": lambda d, state=state: state,
+                "inventory": lambda d, crons=crons: {"crons": crons},
+                "auto_facts": lambda d, c, st, facts=facts: (dict(quiet, **facts), now),
+                "no_restart_now": lambda: contextlib.nullcontext(True),
+                "safe_to_type": lambda d: None,
+                "exit_session": lambda d, done=done: done.append(d["name"]) or True,
+                "pane_of": lambda d: mock.Mock(),
+                "label": lambda d: d["name"],
+                "auto_log": lambda line: self.assertNotIn("error", line),
+            }
+            with mock.patch.multiple(archived, **fakes):
+                archived.close_archived()
+            self.assertEqual(done, [name] if closed else [], name)
+
+    def test_job_runs_the_stable_entry_file(self):
+        import plistlib
+
+        d = plistlib.loads(h.plist_xml(5, "/bin", label=archived.LABEL, args=(archived.RUN,)))
+        self.assertEqual((d["Label"], d["StartInterval"]), (archived.LABEL, 300))
+        self.assertEqual(d["ProgramArguments"][-2:], [h.AUTO_SHIM, archived.RUN])
+
     def run_cmd(self, cmd, **args):
         """Run a command with three sessions: archived, archived with a cron, and linked."""
         import argparse
@@ -157,7 +217,7 @@ class ArchivedOnPhone(unittest.TestCase):
             "kind_of": lambda d: "tmux",
             "is_self": lambda d: False,
             "installed_version": lambda: "2.0.0",
-            "archived_on_phone": lambda d: d["name"] != "live",
+            "phone_archive": lambda d: None if d["name"] == "live" else "archived",
             "rc_dropped": lambda d: True,
             "inventory": lambda d: dict(nothing, crons=["x"] if d["name"] == "cron" else []),
             "background_running": lambda inv: False,
@@ -182,7 +242,7 @@ class ArchivedOnPhone(unittest.TestCase):
         self.assertEqual(out, "- live: busy, left alone\n")
 
     def test_close_archived_keeps_one_with_a_cron(self):
-        done, out = self.run_cmd(tendr.cmd_close, session=None, archived=True, yes=True, kill=False, wait=1)
+        done, out = self.run_cmd(tendr.cmd_close, session=None, archived=True, yes=True, kill=False, wait=1, auto=None)
         self.assertEqual(done, ["old"])
         self.assertIn("cron: not closed", out)
 

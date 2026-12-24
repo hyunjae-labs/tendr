@@ -1,6 +1,6 @@
 {
   "name": "tendr",
-  "version": "0.9.22",
+  "version": "0.9.23",
   "description": "Lets Claude manage your other Claude Code sessions in tmux, herdr and the desktop app: open, restart onto a new version (keeping the conversation, Remote Control link and crons), tell you once when a new version is out, relink dropped links, restore after a reboot. Same at the Mac and from the phone.",
   "author": {
     "name": "hyunjae-labs",

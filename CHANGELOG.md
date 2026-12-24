@@ -7,6 +7,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.23] - 2026-12-24
+
+**Archiving a session on the phone can now close it.**
+
+- New: `tendr close --archived --auto 1` closes tmux and herdr sessions you archived on the phone, once they have been quiet for 5 minutes. Off by default, `--auto 0` turns it off again (macOS).
+- It leaves open what still works, has a cron or unsent text, or was used again after archiving. The conversation always stays.
+
 ## [0.9.22] - 2026-12-24
 
 **Sessions you archived on the phone stay out of its list, and one command closes them.**

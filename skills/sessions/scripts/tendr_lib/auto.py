@@ -10,7 +10,7 @@ import sys
 import time
 
 from .base import CLAUDE_DIR, HOME, ME, STATE_DIR, has_tmux, load_json, save_json
-from .jobs import archived_on_phone, background_running, inventory, transcript_of
+from .jobs import background_running, inventory, phone_archive, transcript_of
 from .restart import do_restart, outcome, reconnect_pane
 from .sessions import (
     MUX,
@@ -316,7 +316,7 @@ def auto_pass(dry=False, out=print):
             facts, t = auto_facts(d, conf, {k: st[k] for k in ("backoff_until", "last_result", "given_up") if k in st})
             go, why = auto_verdict(facts, conf, t)
             what = "update {} -> {}".format(d.get("version"), inst) if stale else "relink Remote Control"
-            if stale and archived_on_phone(d):  # a restart would put it back on the phone
+            if stale and phone_archive(d):  # a restart would put it back on the phone
                 go, why = False, "archived on the phone, left alone"
             if go and attempts >= limit:
                 go, why = (
@@ -437,7 +437,7 @@ if __name__ == "__main__":
         with open(os.path.join(state, "auto.log"), "a") as fh:
             fh.write("tendr.py not found (plugin removed?): auto mode cannot run. Turn it off: tendr auto off\n")
         sys.exit(1)
-    os.execv(sys.executable, [sys.executable, script, "auto", "run"])
+    os.execv(sys.executable, [sys.executable, script] + (sys.argv[1:] or ["auto", "run"]))
 """
 
 
@@ -480,7 +480,7 @@ def watch_paths(claude=None):
     return list(dict.fromkeys(out))
 
 
-def plist_xml(every_min, path_env, python=None, watch=None):
+def plist_xml(every_min, path_env, python=None, watch=None, label=AUTO_LABEL, args=()):
     """The launchd job. With `watch` it runs when one of those paths changes (a Claude Code update) and at login,
     never on a timer; a pass that leaves sessions waiting starts one follow-up itself (schedule_followup)."""
     import plistlib
@@ -490,8 +490,8 @@ def plist_xml(every_min, path_env, python=None, watch=None):
         dict(
             when,
             **{
-                "Label": AUTO_LABEL,
-                "ProgramArguments": [python or stable_python(), AUTO_SHIM],
+                "Label": label,
+                "ProgramArguments": [python or stable_python(), AUTO_SHIM] + list(args),
                 "RunAtLoad": True,
                 "ProcessType": "Background",
                 "LowPriorityIO": True,
@@ -552,8 +552,23 @@ def mux_available():
     return has_tmux() or bool(shutil.which("herdr")) or any(kind_of(d) == "herdr" and can_drive(d) for d in sessions())
 
 
-def auto_loaded():
-    return launchctl("print", "gui/{}/{}".format(os.getuid(), AUTO_LABEL)).returncode == 0
+def auto_loaded(label=AUTO_LABEL):
+    return launchctl("print", "gui/{}/{}".format(os.getuid(), label)).returncode == 0
+
+
+def install_job(label, path, xml):
+    """Write a launchd job and (re)load it."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(xml)
+    launchctl("bootout", "gui/{}/{}".format(os.getuid(), label))
+    for _ in range(20):  # bootout returns before the old job is gone, and bootstrap fails until then
+        if not auto_loaded(label):
+            break
+        time.sleep(0.25)
+    r = launchctl("bootstrap", "gui/{}".format(os.getuid()), path)
+    if r.returncode:
+        sys.exit("launchctl bootstrap failed: " + (r.stderr or r.stdout).strip())
 
 
 def cmd_auto(a):
@@ -622,13 +637,8 @@ def cmd_auto(a):
         conf["script"] = ME
         save_json(AUTO_CONF, conf)
         write_shim()
-        os.makedirs(os.path.dirname(AUTO_PLIST), exist_ok=True)
-        with open(AUTO_PLIST, "wb") as fh:
-            fh.write(plist_xml(conf["every_min"], os.environ.get("PATH", "/usr/bin:/bin"), watch=watch_paths()))
-        launchctl("bootout", "gui/{}/{}".format(os.getuid(), AUTO_LABEL))
-        r = launchctl("bootstrap", "gui/{}".format(os.getuid()), AUTO_PLIST)
-        if r.returncode:
-            sys.exit("launchctl bootstrap failed: " + (r.stderr or r.stdout).strip())
+        xml = plist_xml(conf["every_min"], os.environ.get("PATH", "/usr/bin:/bin"), watch=watch_paths())
+        install_job(AUTO_LABEL, AUTO_PLIST, xml)
         auto_log(
             "auto mode on: runs when Claude Code is updated (watching {}), then every {} min while sessions wait; "
             "quiet {} min, reconnect {}, only {}".format(

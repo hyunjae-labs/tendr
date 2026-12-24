@@ -145,6 +145,7 @@ A session is named by its name, tmux session name, pid or the start of its sessi
 | `restore [--run id …] [--in tmux\|herdr]` | after a reboot: lists sessions used recently that are not running, and resumes the chosen ones with the same conversation, name (the one set by hand, else the app's or the automatic title, with the environment prefix) and Remote Control, printing the phone link. A conversation a desktop-app row still uses is left to the app (that row is named) |
 | `close <s> --yes [--kill]` | shows what would be lost, then closes it |
 | `close --archived [--yes] [--kill]` | the same for every session you archived on the phone: archiving there only hides it, it keeps running. One with a cron or background work is left for you to close by name |
+| `close --archived --auto 1` · `0` | `1`: archived sessions are closed by themselves from now on. `0` is the default ("Archive means close") |
 | `auto on\|off\|status` | auto mode ("When a new version is out") |
 
 **Desktop-app · plain-terminal sessions**
@@ -262,13 +263,32 @@ tendr puts this into one tool and a guide Claude reads. Every rule comes from a 
 
 ---
 
+## Archive means close
+
+On the phone, archiving a tmux or herdr session only hides it. If you want it to end there too, turn this on once (macOS):
+
+```
+tendr close --archived --auto 1    # 0 turns it off, which is the default
+```
+
+Every 5 minutes it looks for sessions that you archived and that have been quiet for 5 minutes, and closes them with their pane. The conversation stays, and `tendr restore` can bring it back. Deleting a session in the list counts as archiving. It leaves open:
+
+- one that is working, has background work, a wakeup or any cron
+- one with unsent text, or whose tmux window someone is using
+- one that you wrote to at the computer after archiving it
+- one named with `tendr auto exclude`
+
+`~/.claude/tendr/auto.log` says what was closed.
+
+---
+
 ## Development
 
 ```
 skills/sessions/SKILL.md            the guide Claude reads (when and how to use it, what to keep)
 skills/sessions/references/         steps for rare work: the desktop app's sessions, sign-in repairs
 skills/sessions/scripts/tendr.py    the command line
-skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions → jobs → restart → auto · notice
+skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions → jobs → restart → auto → archived · notice
 skills/sessions/scripts/tendr_notice.py  entry the update-notice hook runs
 skills/sessions/scripts/claude-clean     starts claude without the desktop app's settings
 skills/sessions/scripts/fork_session.py  fallback for forking another desktop-app session

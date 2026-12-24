@@ -320,7 +320,8 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 ### 45. Archived on the phone means "I am done with it"
 
 - **Cause:** archiving a tmux or herdr session on the phone or in the app cuts its link (code 4090) and leaves the process running. `claude --resume` links the conversation again even without `--remote-control` (v2.1.358, 2026-12-24, nine sessions), so every `update` put archived sessions back in the list.
-- **Decision:** `update`, `reconnect --all` and auto mode leave them out; `close --archived` ends them. tendr reads Claude Code's records in the transcript: the notice may have scrolled off the screen, and the session file still showed the dead link right after archiving. It does not close them by itself: the phone's list gives no sign that work is still going on.
+- **Decision:** `update`, `reconnect --all` and auto mode leave them out; `close --archived` ends them. tendr reads Claude Code's records in the transcript: the notice may have scrolled off the screen, and the session file still showed the dead link right after archiving. By default it does not close them by itself: the phone's list gives no sign that work is still going on.
+- **Decision (0.9.23):** `close --archived --auto 1` does. It is a launchd job of its own, every 5 minutes, because nothing on disk that `WatchPaths` could watch changes for an archived session alone. It judges with auto mode's checks, and any cron keeps a session open, since `/exit` would end it. A message from a person after the notice means the session is in use at the computer.
 
 ---
 

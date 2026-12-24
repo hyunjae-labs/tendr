@@ -40,17 +40,20 @@ def transcript_of(sid):
     return next(iter(glob.glob(os.path.join(PROJ_DIR, "*", "{}.jsonl".format(sid)))), None)
 
 
-def archived_on_phone(d):
-    """The user archived (or deleted) this tmux or herdr session in the phone's or the app's list. That only cuts its
-    link: the process goes on, and Claude Code links it again when it is resumed. Read from Claude Code's own records
-    in the transcript: the session file keeps the dead link for a while, and the conversation may quote the notice."""
+def phone_archive(d):
+    """ "archived": the user archived (or deleted) this tmux or herdr session in the phone's or the app's list.
+    "used since": the same, but the user wrote to it at the computer afterwards. None: neither.
+
+    Archiving only cuts the link: the process goes on, and Claude Code links it again when it is resumed. Read from
+    Claude Code's own records in the transcript: the session file keeps the dead link for a while, and the conversation
+    may quote the notice."""
     path = transcript_of(d["sessionId"]) if kind_of(d) in MUX else None
     if not path:
-        return False
-    archived, link = False, None
+        return None
+    archived, link = None, None
     with open(path, errors="ignore") as fh:
         for line in fh:
-            if "bridge-session" not in line and "emote" not in line:
+            if "bridge-session" not in line and "emote" not in line and not (archived and '"human"' in line):
                 continue
             try:
                 m = json.loads(line)
@@ -60,12 +63,14 @@ def archived_on_phone(d):
             if m.get("type") == "bridge-session":
                 new = m.get("bridgeSessionId")
                 if new and new != link:
-                    archived, link = False, new
+                    archived, link = None, new
             elif m.get("type") == "system" and isinstance(text, str):
                 if RC_UP.search(text) or "<command-name>/remote-control<" in text:
-                    archived = False
+                    archived = None
                 elif RC_DOWN.search(text):
-                    archived = bool(RC_ARCHIVED.search(text))
+                    archived = "archived" if RC_ARCHIVED.search(text) else None
+            elif archived and m.get("type") == "user" and (m.get("origin") or {}).get("kind") == "human":
+                archived = "used since"
     return archived
 
 
