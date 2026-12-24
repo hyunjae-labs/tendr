@@ -314,7 +314,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 
 ### 44. Rare procedures live in `references/`
 
-- **Cause:** after a conversation is summarised, Claude Code puts back only the first 5,000 tokens of a skill. The text had grown to about 8,400, so the rules for desktop sessions were lost.
+- **Cause:** after a conversation is summarised, Claude Code puts back only the first 5,000 tokens of a skill. The text had grown to about 8,400, so everything after the first 5,000, the rules for desktop sessions among them, was past the cut.
 - **Decision (2026-12-24):** `SKILL.md` stays under 5,000 tokens and keeps every rule Claude could break without noticing. Desktop-app procedures are in `references/desktop-app.md`, sign-in repairs in `references/sign-in.md`, options in `--help`, dates and causes here.
 
 ---

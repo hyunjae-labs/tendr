@@ -19,7 +19,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | kind | a new Claude Code version | Remote Control link dropped | typing into it from outside |
 |---|---|---|---|
 | `tmux` / `herdr` | the running process keeps the old one until restarted: `tendr update` / `tendr restart` | `tendr reconnect` | yes (tmux `send-keys`, herdr `pane send-text`) |
-| `desktop` (the Claude app holds it) | the app updates itself when every session is idle, and a stopped session starts on the new version with its next message | turn it on in the app; a **new** link needs someone at the computer to approve it | no (use the app's session tools) |
+| `desktop` (the Claude app holds it) | the app updates itself when every session is idle, and a stopped session starts on the new version with its next message (one the user stopped: only with the user's own message) | turn it on in the app; a **new** link needs someone at the computer to approve it | no (use the app's session tools) |
 | `terminal` (its window holds it) | restart by hand | `/remote-control` by hand | no |
 
 ## Request → command
@@ -33,12 +33,12 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | one session restarted | `tendr restart <s>` (tmux/herdr only; this session: "This session itself" below) |
 | a dropped link back | `tendr reconnect <s>` or `--all` |
 | a new session | `tendr new <folder> <name> [--brief FILE]` |
-| a conversation wiped | `tendr clear <s> [--then "first message"]` |
+| a conversation wiped | `tendr clear <s> [--then "first message"]` (tmux/herdr only) |
 | a tmux/herdr session closed | `tendr close <s> --yes [--kill]`. It types `/exit`, so its crons end too; `--kill` also closes the pane (the tmux session too if that was its only pane) |
 | a desktop/terminal process ended | `tendr stop <s> --yes`: SIGTERM when idle. A desktop session comes back on its next message |
 | sessions back after a reboot | `tendr restore`, then `tendr restore --run <id> ...` |
 | updates without being asked | `tendr auto on` |
-| to open, fork, wake, move into the app, or change the model or mode of a **desktop** session | read [references/desktop-app.md](references/desktop-app.md) first: the app refuses some of this, and the order of steps matters |
+| to open, fork, wake, move into the app, or change the model or mode of a **desktop** session, or only asks about it | read [references/desktop-app.md](references/desktop-app.md) before you act or answer: the app refuses some of this, and the order of steps matters |
 | help because tmux says "not signed in" after a sign-in, or Remote Control asks for a trusted device | read [references/sign-in.md](references/sign-in.md) first |
 
 **`update`** restarts every idle tmux/herdr session on an old version: one first, the rest together once it came back (if one does not come back, no more are stopped), this session last. For more than one session use it instead of one `restart` after another. Run it with `run_in_background` and read its output once when it finishes; do not stream it through a Monitor.
