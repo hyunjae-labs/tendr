@@ -19,7 +19,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | kind | a new Claude Code version | Remote Control link dropped | typing into it from outside |
 |---|---|---|---|
 | `tmux` / `herdr` | the running process keeps the old one until restarted: `tendr update` / `tendr restart` | `tendr reconnect` | yes (tmux `send-keys`, herdr `pane send-text`) |
-| `desktop` (the Claude app holds it) | the app updates itself when every session is idle, and a stopped session starts on the new version with its next message (one the user stopped: only with the user's own message) | turn it on in the app; a **new** link needs someone at the computer to approve it | no (use the app's session tools) |
+| `desktop` (the Claude app holds it) | the app updates itself when every session is idle, and a stopped session starts on the new version with its next message (but one the user stopped only with a message the user types: the app refuses Claude's) | turn it on in the app; a **new** link needs someone at the computer to approve it | no (use the app's session tools) |
 | `terminal` (its window holds it) | restart by hand | `/remote-control` by hand | no |
 
 ## Request → command
