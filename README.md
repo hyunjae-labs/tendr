@@ -239,6 +239,8 @@ Linux has no launchd: `auto on` prints a cron line instead (cron cannot watch a 
 
 The real-session test (`tests/e2e/run_e2e.py`) starts an actual Claude Code session and goes through open → answer a first message → restart (same conversation) → close → restore (same conversation), checking the session files Claude Code writes rather than tendr's output. It runs in GitHub Actions on Linux whenever the scripts change; macOS there is started by hand (its runners are often not available).
 
+What Claude does with the skill is measured in [`evals/`](evals/README.md): situations from real use, each played through in a real Claude Code session, with the results.
+
 tendr reads Claude Code's screen (the status line, the rules around the input box, text colours), which can change between versions. What it reads is kept in one place, with the version each part was checked on. Last checked: Claude Code 2.1.353, herdr 0.9.5, tmux 3.6.
 
 ---
@@ -274,6 +276,7 @@ hooks/hooks.json                    the update-notice hook (UserPromptSubmit) an
                                     one that notices when a desktop-app session held a message and will not run it
 tests/                              unit tests
 tests/e2e/run_e2e.py                real-session test
+evals/                              what Claude does with the guide, one folder per situation
 docs/DESIGN.md                      each rule with the failure behind it and the version it was checked on
 ```
 

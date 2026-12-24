@@ -239,6 +239,8 @@ tendr auto off                      # 끄면 다시 알림으로 돌아감
 
 실제 세션 시험(`tests/e2e/run_e2e.py`)은 Claude Code 세션을 진짜로 띄워 열기 → 첫 메시지에 답하기 → 다시 켜기(같은 대화) → 닫기 → 되살리기(같은 대화)까지 해 보고, tendr의 출력이 아니라 Claude Code가 남긴 세션 파일로 확인합니다. GitHub Actions에서 스크립트가 바뀔 때마다 리눅스에서 돌고, macOS는 GitHub 장비가 자주 모자라 손으로 켤 때만 돕니다.
 
+Claude가 스킬을 읽고 실제로 어떻게 하는지는 [`evals/`](evals/README.md)(영어)에서 잽니다. 실제로 겪은 상황마다 Claude Code 세션을 띄워 끝까지 시켜 보고, 그 결과도 함께 적어 둡니다.
+
 tendr은 Claude Code의 화면(상태 줄, 입력 칸 테두리, 글자색)을 읽습니다. Claude Code 버전에 따라 바뀔 수 있어서, 읽는 부분을 한곳에 모으고 어느 버전에서 확인했는지 적어 두었습니다. 마지막 확인: Claude Code 2.1.353, herdr 0.9.5, tmux 3.6.
 
 ---
@@ -274,6 +276,7 @@ skills/sessions/scripts/claude-clean 데스크톱 앱 설정 값을 걷어 내�
 skills/sessions/scripts/fork_session.py  다른 데스크톱 앱 세션을 포크할 때 쓰는 예비 수단
 tests/                              단위 시험
 tests/e2e/run_e2e.py                실제 세션 시험
+evals/                              설명서를 읽은 Claude가 어떻게 하는지, 상황마다 폴더 하나
 docs/DESIGN.md                      규칙마다 그 바탕이 된 실패와 확인한 버전
 ```
 
