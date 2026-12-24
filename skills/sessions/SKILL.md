@@ -51,7 +51,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 - Only asked to open a session: no `--brief`; the user writes the first message. With a task: write it to a file and pass `--brief` (tendr has the new session read it and checks that this was sent); never paste a long brief through `send-keys`.
 - In a turn that came over Remote Control, the app's `start_session` refuses another folder. Use `tendr new` there.
 
-**`clear`** is only for a conversation the user wants wiped; `--then` is not a way to send text. A new session gets its first task with `new --brief`, a running one gets a message with `SendMessage(to=<its name>)`.
+**`clear`** is only for a conversation the user wants wiped; `--then` types the first message after that. Without a wipe it is not a way to send text: a new session gets its first task with `new --brief`, a running one gets a message with `SendMessage(to=<its name>)`.
 
 **`reconnect`** types `/remote-control` and waits for the link, without a restart. A named session is linked even if it never had a link; `--all` takes only those that lost theirs. A session that answers with `/login` is restarted instead (`--no-restart` prevents that). A new link is a new address: tell the user the phone shows no earlier messages there, while the conversation itself is intact.
 
@@ -82,7 +82,7 @@ Every name starts with where the session runs, `(tmux) `, `(herdr) ` or `(app) `
 
 **A name lives in up to two places. Rename every place that exists:**
 1. **The session itself.** Desktop: `start_session` with a title starting `(app) `, or the app's `set_session_title`. tmux/herdr: type `/rename (tmux) ...` in its pane, only when it is idle and its input box is empty. Terminal: the user types `/rename`.
-2. **The phone, if the session has a link** (`bridgeSessionId` in `~/.claude/sessions/<pid>.json`). Renaming the session does **not** reach it, and after a desktop session is restarted an automatic title can replace the phone's. Rename that `session_...` id with the remote-sessions tools (the `set_session_title` / `list_sessions` that take `session_...` ids; their list, mine and not archived, is exactly what the phone shows). Without them, click the title at `https://claude.ai/code/<session_...>` in a signed-in browser, or tell the user to rename it in the phone's list.
+2. **The phone, if the session has a link** (`remote` in `tendr list`; its id is `bridgeSessionId` in `~/.claude/sessions/<pid>.json`). Renaming the session does **not** reach it, and after a desktop session is restarted an automatic title can replace the phone's. Rename that `session_...` id too, with the remote-sessions tools (the `set_session_title` / `list_sessions` that take `session_...` ids; their list, mine and not archived, is exactly what the phone shows). Without them, click the title at `https://claude.ai/code/<session_...>` in a signed-in browser, or tell the user to rename it in the phone's list.
 
 Then run `tendr status`: it lists names without the prefix and names the phone shows differently, each with the fix. In a desktop session a hook reports a changed phone name once: put it back as it says.
 
