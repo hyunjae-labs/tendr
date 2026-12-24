@@ -255,7 +255,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 
 ### 34. new and restore in herdr
 
-- **Problem:** `new` and `restore` only typed into tmux, so a herdr-only user could not open or bring back sessions, although herdr can create panes (the gemini skill's `gem live` opens agy in herdr every day).
+- **Problem:** `new` and `restore` only typed into tmux, so a herdr-only user could not open or bring back sessions, although herdr can create panes.
 - **Decision:** `herdr workspace create --cwd <folder> --label <name> --no-focus` in herdr's default session (or `TENDR_HERDR_SESSION`), found with `herdr session list --json` and started with `herdr --session <name> server` if it is not running; then the same shell-settle check and launch line as tmux, and the session file is matched by its `HERDR_PANE_ID` and socket. Not `herdr agent start --kind claude`: typing the launch line keeps one code path with tmux and every flag tendr carries.
 - **Verified:** herdr 0.9.5, 2026-12-21: new → `/remote-control is active`, listed as `remote`; close, restore into herdr → same conversation and link; restart → same conversation and link.
 
