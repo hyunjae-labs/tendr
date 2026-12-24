@@ -6,11 +6,11 @@ description: >-
 
 # tendr: sessions
 
-Run `tendr <command>` if `command -v tendr` finds it, else `python3 <base directory>/scripts/tendr.py <command>`. The base directory is the path printed as "Base directory for this skill" when this skill loads; do not hunt for the plugin's cache folder. `shim` puts a `tendr` in `~/.local/bin` that always runs the newest installed version. Output is English; tell the user in their language. Every option: `tendr <command> --help`.
+Run `tendr <command>` if `command -v tendr` finds it, else `python3 <base directory>/scripts/tendr.py <command>`. The base directory is the path printed as "Base directory for this skill" when this skill loads; do not hunt for the cache folder. `shim` puts a `tendr` in `~/.local/bin` that always runs the newest installed version. Output is English; tell the user in their language. Every option: `tendr <command> --help`.
 
 - `<s>` below is an exact name, tmux session name, pid, session-id prefix (4+ characters), or `self`.
-- **This text can be stale.** A session keeps the text of the tendr version it loaded (shown in the base directory path). If `~/.claude/plugins/installed_plugins.json` names a newer one, go by the `SKILL.md` in `skills/sessions` under its `installPath`, and take that folder as the base directory: otherwise newer commands are missing and older ones get misused.
-- **Windows is not supported yet:** every command but `where` refuses to run. Say so instead of trying workarounds.
+- **This text can be stale.** A session keeps the text of the tendr version it loaded (shown in the base directory path). If `~/.claude/plugins/installed_plugins.json` names a newer one, go by the `SKILL.md` in `skills/sessions` under its `installPath`, with that folder as the base directory: otherwise newer commands are missing and older ones misused.
+- **Windows is not supported yet:** every command but `where` refuses to run. Say so; do not try workarounds.
 
 ## Where does each session run?
 
@@ -74,7 +74,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 - **Restart, tmux/herdr** (`restart self`, or `update`; `clear self` works the same way): a worker outside the session waits for this turn to end. Call it, then end your reply right away. The log path is printed.
 - **Restart, desktop ("restart yourself"):** it cannot start itself again, so fork it, without asking first: `start_session` with `context: "fork"`, `initiation: "user_asked"`, this session's title, and a prompt that says it continues this session and lists the crons and background work to set up again (`tendr jobs self`). Then one line to the user: "I opened a copy that remembers the whole conversation; go on there and archive this one. On the phone the new one does not show the earlier messages; they stay readable in this one." Say it, do not ask about it: nothing is lost. Do not stop this session or ask another one to wake it, even if this conversation did that before. If the fork is refused, say why in one line. Claude Code updates need no restart here (the app applies them).
 - **End, tmux/herdr:** not possible from inside; `close self` and `stop self` both refuse. The user types `/exit` in it, or runs `tendr close <s> --yes` from another session or terminal.
-- **End or archive, desktop:** over Remote Control the app refuses `archive_session('self')` and `set_remote_control(self, false)`. Run `tendr stop self`; if a cron it shows matters, ask first. Then `tendr stop self --yes`, and end your reply: the session and its link end after this turn. It stays in the sidebar as stopped (a message wakes it); archiving it there is the user's click.
+- **End or archive, desktop:** over Remote Control the app refuses `archive_session('self')` and `set_remote_control(self, false)`. Run `tendr stop self`; if a cron it shows matters, ask first. Then `tendr stop self --yes`, and end your reply: the session and its link end after this turn. It stays in the sidebar as stopped (a message wakes it); archiving it is the user's click.
 
 ## Session names (every time you open or rename one)
 
