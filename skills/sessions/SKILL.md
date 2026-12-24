@@ -6,10 +6,10 @@ description: >-
 
 # tendr: sessions
 
-Run `tendr <command>` if `command -v tendr` finds it, else `python3 <base directory>/scripts/tendr.py <command>`. The base directory is the path printed as "Base directory for this skill" when this skill loads; do not hunt for the plugin's cache folder. `shim` puts a `tendr` command in `~/.local/bin` that always runs the newest installed version. Output is English; tell the user in their language. Every option: `tendr <command> --help`.
+Run `tendr <command>` if `command -v tendr` finds it, else `python3 <base directory>/scripts/tendr.py <command>`. The base directory is the path printed as "Base directory for this skill" when this skill loads; do not hunt for the plugin's cache folder. `shim` puts a `tendr` in `~/.local/bin` that always runs the newest installed version. Output is English; tell the user in their language. Every option: `tendr <command> --help`.
 
 - `<s>` below is an exact name, tmux session name, pid, session-id prefix (4+ characters), or `self`.
-- **This text can be stale.** A session keeps the skill text of the tendr version it loaded (the base directory path shows the version). If `~/.claude/plugins/installed_plugins.json` names a newer one, read `skills/sessions/SKILL.md` under its `installPath` and go by that: otherwise newer commands are missing and older ones get misused.
+- **This text can be stale.** A session keeps the text of the tendr version it loaded (shown in the base directory path). If `~/.claude/plugins/installed_plugins.json` names a newer one, go by the `skills/sessions/SKILL.md` under its `installPath`, with that folder as the base directory: otherwise newer commands are missing and older ones get misused.
 - **Windows is not supported yet:** every command but `where` refuses to run. Say so instead of trying workarounds.
 
 ## Where does each session run?
@@ -55,7 +55,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 
 **`reconnect`** types `/remote-control` and waits for the link, without a restart. A named session is linked even if it never had a link; `--all` takes only those that lost theirs. A session that answers with `/login` is restarted instead (`--no-restart` prevents that). A new link is a new address: tell the user the phone shows no earlier messages there, while the conversation itself is intact.
 
-**`restore`** resumes conversations in tmux or herdr under their name and prints the phone links. It refuses one that a desktop-app row uses now: wake that with the app's `send_message`. `--force` resumes it anyway and names the row: archive that row, or a message there starts a second process on the same conversation.
+**`restore`** resumes conversations in tmux or herdr under their name and prints the phone links. It refuses one that a desktop-app row uses now: that one wakes with its next message there. `--force` resumes it anyway and names the row: archive that row, or a message there starts a second process on the same conversation.
 
 **`auto`** (macOS) restarts stale tmux/herdr sessions by itself after a Claude Code update, when it is safe. Ask the user before turning it on; `--only <name>` tries it on one session first. `auto status` says why one has not updated yet; `auto exclude <name>` is for a session never to be restarted. If it paused because a session did not come back, look at that pane before turning anything else on.
 
@@ -74,7 +74,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 - **Restart, tmux/herdr** (`restart self`, or `update`; `clear self` works the same way): a worker outside the session waits for this turn to end. Call it, then end your reply right away. The log path is printed.
 - **Restart, desktop ("restart yourself"):** it cannot start itself again, so fork it, without asking first: `start_session` with `context: "fork"`, `initiation: "user_asked"`, this session's title, and a prompt that says it continues this session and lists the crons and background work to set up again (`tendr jobs self`). Then one line to the user: "I opened a copy that remembers the whole conversation; go on there and archive this one. On the phone the new one does not show the earlier messages; they stay readable in this one." Say it, do not ask about it: nothing is lost. Do not stop this session or ask another one to wake it, even if this conversation did that before. If the fork is refused, say why in one line. Claude Code updates need no restart here (the app applies them).
 - **End, tmux/herdr:** not possible from inside; `close self` and `stop self` both refuse. The user types `/exit` in it, or runs `tendr close <s> --yes` from another session or terminal.
-- **End or archive, desktop:** over Remote Control the app refuses `archive_session('self')` and `set_remote_control(self, false)`. Run `tendr stop self --yes`, then end your reply: the session ends after this turn and its link with it. It stays in the sidebar as stopped (a message wakes it); archiving it is the user's click in the sidebar.
+- **End or archive, desktop:** over Remote Control the app refuses `archive_session('self')` and `set_remote_control(self, false)`. Run `tendr stop self`, say so if a cron it shows matters, then `tendr stop self --yes` and end your reply: the session and its link end after this turn. It stays in the sidebar as stopped (a message wakes it); archiving it there is the user's click.
 
 ## Session names (every time you open or rename one)
 
@@ -89,7 +89,7 @@ Then run `tendr status`: it lists names without the prefix and names the phone s
 ## When a command stops or reports
 
 - **Folder-trust prompt:** the first `new` in a folder stops there (with a second prompt if CLAUDE.md imports files outside the folder). The user answers it in the pane: `tmux attach -t <tmux name>` (by default the folder's name, as printed), or open herdr.
-- **A new shell that asks something** (oh-my-zsh's `Would you like to update? [Y/n]`): `new` and `restore` stop and quote it. Tell the user; do not answer it for them.
+- **A new shell that asks something** (oh-my-zsh's `Would you like to update? [Y/n]`): `new` and `restore` stop and quote it. Tell the user; do not answer it.
 - **Crons after a restart** carry over under the same ids. With `--verify` (or when a wakeup or background job existed) the tool asks the restarted session to check CronList and re-create only what is missing, and reports `crons alive: n/n`.
 
 ## Gotchas

@@ -19,7 +19,8 @@ with open(os.open(home + "keychain-backup.json", os.O_WRONLY | os.O_CREAT | os.O
 new = json.loads(old)
 new["claudeAiOauth"] = json.load(open(home + ".credentials.json"))["claudeAiOauth"]
 write = ["security", "add-generic-password", "-U", "-a", os.environ["USER"], "-s", item, "-w", json.dumps(new)]
-subprocess.run(write, check=True)
+code = subprocess.run(write).returncode  # without check=True, whose error would print the token
+print("keychain item updated" if code == 0 else "security failed with exit code %d" % code)
 END
 ```
 

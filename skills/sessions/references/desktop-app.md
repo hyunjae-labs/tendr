@@ -31,7 +31,7 @@ Each desktop session is a `claude` process started by Claude.app, with the app i
 | new session | `start_session` with `cwd` and a title `(app) …`, then the phone name (SKILL.md, "Session names"). It joins Remote Control by itself when the app's setting is on; check model and permission mode with `get_session` |
 | message another desktop session | `SendMessage(to=local_…)` / `send_message` |
 | stop only the current turn | `stop_session` (the process stays) |
-| end the process | `tendr stop <s> --yes` |
+| end the process | `tendr stop <s>` shows what dies with it, `--yes` ends it |
 | model, effort | `set_session_model`, `set_session_effort`; the app does not follow a folder's `.claude/settings.local.json` model or effortLevel |
 | permission mode | `set_session_permission_mode` |
 | Remote Control | usually on after one turn; else `set_remote_control` true |
@@ -63,12 +63,12 @@ Whether a stopped session's crons catch up when it wakes was not tested.
 
 Same conversation, crons included:
 
-1. Check it is idle with no unsent text.
+1. Check that it is idle, with no unsent text and no work that would die (`tendr jobs <s>`). If there is any, say so first.
 2. `kill -TERM` its process. The crons stay in the transcript; `/exit` would end them.
 3. In its folder: `script -q /dev/null claude --desktop --resume <id>` (`--desktop` needs a terminal; `script` gives it one).
 4. It opens as `local_<same id>` with permission mode acceptEdits and the app's default model. Set permission mode, model and effort back, and name it `(app) …`, on the phone too.
-5. `send_message` once to start it, and check Remote Control.
-6. Background shells died with the old process: tell it to start its watchers again.
+5. It starts with its first message, which also tells it to start its watchers again (background shells died with the old process). Try `send_message` once; if the app does not run it, the user has to write one.
+6. Check Remote Control.
 
 ## Sidebar rows
 

@@ -34,7 +34,7 @@ tendr comes with a skill, the text that tells Claude how to manage your sessions
 ### Changed
 
 - `tendr <command> --help` explains every option and its default.
-- New: [`evals/`](evals/README.md), 20 situations with simulated sessions that check whether Claude does what the text says.
+- New: [`evals/`](evals/README.md), 20 situations with simulated sessions that check whether Claude does what the skill says.
 
 ### How to update
 
