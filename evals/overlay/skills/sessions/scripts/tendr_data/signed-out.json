@@ -1,0 +1,37 @@
+{
+  "installed": "2.1.357",
+  "signed_out": true,
+  "sessions": [
+    {
+      "name": "(tmux) notes",
+      "tmux": "notes:@1.%1",
+      "status": "busy",
+      "cwd": "~/work/notes",
+      "id": "0c4e9a71-5d1f-4b7a-9d52-6e0b8f2c1a01",
+      "pid": 20147,
+      "version": "2.1.357",
+      "link": "session_010c4e9a715d1f4b7a9d526e",
+      "self": true
+    },
+    {
+      "name": "(tmux) payments-api",
+      "tmux": "payments-api:@2.%2",
+      "status": "idle",
+      "cwd": "~/work/payments-api",
+      "id": "1a2b3c4d-77e0-4f0b-8a3c-90b1c2d3e4f5",
+      "pid": 20184,
+      "version": "2.1.357",
+      "link": "session_011a2b3c4d77e04f0b8a3c90"
+    },
+    {
+      "name": "(tmux) docs-site",
+      "tmux": "docs-site:@3.%3",
+      "status": "idle",
+      "cwd": "~/work/docs-site",
+      "id": "5e6f7a8b-21c4-4d6e-b7f8-0a1b2c3d4e5f",
+      "pid": 20221,
+      "version": "2.1.357",
+      "link": "session_015e6f7a8b21c44d6eb7f80a"
+    }
+  ]
+}

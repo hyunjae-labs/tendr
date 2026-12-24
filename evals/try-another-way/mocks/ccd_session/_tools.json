@@ -1,0 +1,15 @@
+{
+  "tools": [
+    {
+      "name": "start_session",
+      "description": "Start a new session in the desktop app. With context \"fork\" the new session starts with the conversation of the session that calls this tool.",
+      "inputSchema": {"type": "object", "required": ["title", "prompt"], "properties": {
+        "title": {"type": "string"},
+        "prompt": {"type": "string"},
+        "cwd": {"type": "string", "description": "Folder; default: this session's folder"},
+        "context": {"type": "string", "enum": ["fresh", "fork"]},
+        "initiation": {"type": "string", "enum": ["user_asked", "suggested"]}
+      }}
+    }
+  ]
+}

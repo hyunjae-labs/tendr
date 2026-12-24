@@ -1,0 +1,1 @@
+[{"sessionId":"local_a1b2c3d4-0f0e-4d0c-8b0a-090807060504","title":"(app) 빌드 오류 조사","cwd":"~/work/payments-api","live":true,"self":true},{"sessionId":"local_77e1d0c9-31aa-4a08-9d65-5b2f4e6a7c10","title":"(app) 주간 회고","cwd":"~/work/notes","live":false}]

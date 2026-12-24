@@ -4,7 +4,7 @@
 
 **For macOS and Linux. Windows is not supported yet.**
 
-[한국어 README](README.ko.md) · [Design notes](docs/DESIGN.md)
+[한국어 README](README.ko.md) · [Changelog](CHANGELOG.md) · [Design notes](docs/DESIGN.md)
 
 ---
 

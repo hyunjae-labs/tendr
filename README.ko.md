@@ -4,7 +4,7 @@
 
 **macOS·리눅스용입니다. Windows는 아직 지원하지 않습니다.**
 
-[English README](README.md) · [설계 노트(영어)](docs/DESIGN.md)
+[English README](README.md) · [변경 기록](CHANGELOG.ko.md) · [설계 노트(영어)](docs/DESIGN.md)
 
 ---
 

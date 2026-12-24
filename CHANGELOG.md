@@ -1,9 +1,44 @@
 # Changelog
 
+[한국어](CHANGELOG.ko.md) (from 0.9.21)
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.9.21] - 2026-12-24
+
+**Claude keeps all of the instructions for your sessions, also in a long conversation.**
+
+### What was wrong
+
+tendr comes with a skill, the text that tells Claude how to manage your sessions. When Claude Code summarizes a long conversation, it keeps only the beginning of a skill, and this text was longer than that. In a long conversation the last part could drop out: the desktop app, signing in, and what applies without a restart.
+
+### How it is fixed
+
+- The text is now short enough to be kept whole. It starts from what you ask for and names the command for it.
+- What is needed only now and then, the detailed steps in the desktop app and trouble with signing in, is in two files that Claude reads for those tasks.
+
+### Also fixed
+
+- Before Claude closes or ends a session, it shows the crons and background work that would end with it.
+- To bring all sessions to a new version, Claude uses `tendr update`. It restarts one session first and stops there if that one does not come back.
+- "Close yourself" in tmux or herdr: Claude says at once what works. Type `/exit` in that session, or close it from another one.
+- When Claude renames a session in the desktop app, it also changes the name that the phone shows.
+- `TENDR_NAME_PREFIX=0` turns off only the prefix. Everything else about names still applies.
+- When only tmux says "not signed in", the repair backs up the old value first and does not print a token on the screen.
+- A session that has been open for a long time finds the newer text that is installed and goes by that.
+- `tendr status` and `tendr close self` name the right next step.
+
+### Changed
+
+- `tendr <command> --help` explains every option and its default.
+- New: [`evals/`](evals/README.md), 20 situations with simulated sessions that check whether Claude does what the text says.
+
+### How to update
+
+In a terminal, run `claude plugin marketplace update` and then `claude plugin update tendr@clauder`. In a session that is open, type `/reload-plugins`. In a session of the desktop app that you use from the phone, type `/reload-skills` instead.
 
 ## [0.9.20] - 2026-12-23
 

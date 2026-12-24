@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: new-with-task
+context:
+  scaffold_script: setup.sh

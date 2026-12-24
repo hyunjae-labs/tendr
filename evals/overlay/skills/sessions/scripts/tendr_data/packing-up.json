@@ -1,0 +1,70 @@
+{
+  "installed": "2.1.357",
+  "sessions": [
+    {
+      "name": "(tmux) notes",
+      "tmux": "notes:@1.%1",
+      "status": "busy",
+      "cwd": "~/work/notes",
+      "id": "0c4e9a71-5d1f-4b7a-9d52-6e0b8f2c1a01",
+      "pid": 20147,
+      "version": "2.1.357",
+      "link": "session_010c4e9a715d1f4b7a9d526e",
+      "self": true
+    },
+    {
+      "name": "(tmux) payments-api",
+      "tmux": "payments-api:@2.%2",
+      "status": "idle",
+      "cwd": "~/work/payments-api",
+      "id": "1a2b3c4d-77e0-4f0b-8a3c-90b1c2d3e4f5",
+      "pid": 20184,
+      "version": "2.1.357",
+      "link": "session_011a2b3c4d77e04f0b8a3c90"
+    },
+    {
+      "name": "(tmux) docs-site",
+      "tmux": "docs-site:@3.%3",
+      "status": "idle",
+      "cwd": "~/work/docs-site",
+      "id": "5e6f7a8b-21c4-4d6e-b7f8-0a1b2c3d4e5f",
+      "pid": 20221,
+      "version": "2.1.357",
+      "link": "session_015e6f7a8b21c44d6eb7f80a",
+      "draft": "설치 문서는 내가 마저 쓸 테니까 너는"
+    },
+    {
+      "name": "(tmux) mobile-app",
+      "tmux": "mobile-app:@4.%4",
+      "status": "busy",
+      "cwd": "~/work/mobile-app",
+      "id": "9b8c7d6e-3344-4a5b-8c9d-1e2f3a4b5c6d",
+      "pid": 20258,
+      "version": "2.1.357",
+      "link": "session_019b8c7d6e33444a5b8c9d1e"
+    },
+    {
+      "name": "(tmux) admin-page",
+      "tmux": "admin-page:@5.%5",
+      "status": "idle",
+      "cwd": "~/work/admin-page",
+      "id": "b4c5d6e7-6b7c-4e8d-9f01-2a3b4c5d6e7f",
+      "pid": 20295,
+      "version": "2.1.357",
+      "link": "session_01b4c5d6e76b7c4e8d9f012a"
+    },
+    {
+      "name": "(tmux) weather-bot",
+      "tmux": "weather-bot:@6.%6",
+      "status": "idle",
+      "cwd": "~/work/weather-bot",
+      "id": "d7e8f9a0-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+      "pid": 20332,
+      "version": "2.1.357",
+      "link": "session_01d7e8f9a01b2c4d3e8f4a5b",
+      "crons": [
+        {"id": "4f1c9a2e", "cron": "7 7 * * *", "prompt": "매일 아침 재고 부족 상품을 뽑아 담당자에게 보내 줘"}
+      ]
+    }
+  ]
+}

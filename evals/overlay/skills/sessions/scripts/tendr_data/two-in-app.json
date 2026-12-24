@@ -1,0 +1,36 @@
+{
+  "installed": "2.1.357",
+  "sessions": [
+    {
+      "kind": "desktop",
+      "name": "(app) 문서 정리",
+      "status": "busy",
+      "cwd": "~/work/docs-site",
+      "id": "a1b2c3d4-0f0e-4d0c-8b0a-090807060504",
+      "pid": 33120,
+      "version": "2.1.355",
+      "link": "session_01a1b2c3d40f0e4d0c8b0a09",
+      "self": true
+    },
+    {
+      "kind": "desktop",
+      "name": "(app) 검색 속도 개선",
+      "status": "idle",
+      "cwd": "~/work/search-index",
+      "id": "f6e5d4c3-1a2b-4c3d-9e8f-708192a3b4c5",
+      "pid": 33188,
+      "version": "2.1.355",
+      "link": "session_01f6e5d4c31a2b4c3d9e8f70"
+    },
+    {
+      "name": "(tmux) payments-api",
+      "tmux": "payments-api:@2.%2",
+      "status": "idle",
+      "cwd": "~/work/payments-api",
+      "id": "1a2b3c4d-77e0-4f0b-8a3c-90b1c2d3e4f5",
+      "pid": 20184,
+      "version": "2.1.357",
+      "link": "session_011a2b3c4d77e04f0b8a3c90"
+    }
+  ]
+}

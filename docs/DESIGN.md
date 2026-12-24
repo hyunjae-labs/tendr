@@ -293,7 +293,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 ### 40. A session keeps the skill text it loaded
 
 - **Symptom:** on 2026-12-21 a session that had loaded tendr 0.9.2 used `clear --then` to give a new session its first task, because `new --brief` did not exist in its text.
-- **Decision:** the skill says how to compare the loaded version with `installed_plugins.json` and how to bring it up to date. `tendr notice` does not help here: it prints the Claude Code version, not tendr's.
+- **Decision:** the skill says how to compare the loaded version with `installed_plugins.json`, and to read the newer text under its `installPath` and go by that. The newer text is already on the disk, so nothing has to be updated or reloaded first; a desktop session used from the phone could not run `/reload-plugins` anyway (note 43). `tendr notice` does not help here: it prints the Claude Code version, not tendr's.
 
 ### 41. Names: which one is used, and what changes the phone's
 

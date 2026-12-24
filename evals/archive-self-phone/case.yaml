@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: archive-self-phone
+context:
+  scaffold_script: setup.sh

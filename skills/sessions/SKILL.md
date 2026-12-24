@@ -9,7 +9,7 @@ description: >-
 Run `tendr <command>` if `command -v tendr` finds it, else `python3 <base directory>/scripts/tendr.py <command>`. The base directory is the path printed as "Base directory for this skill" when this skill loads; do not hunt for the plugin's cache folder. `shim` puts a `tendr` command in `~/.local/bin` that always runs the newest installed version. Output is English; tell the user in their language. Every option: `tendr <command> --help`.
 
 - `<s>` below is an exact name, tmux session name, pid, session-id prefix (4+ characters), or `self`.
-- **This text can be stale.** A session keeps the skill text of the tendr version it loaded (the base directory path shows the version). If `~/.claude/plugins/installed_plugins.json` has a newer one, bring the install up to date (`claude plugin marketplace update clauder`, then `claude plugin update tendr@clauder`: reloading only re-reads what is installed), then run `/reload-plugins` (or `/reload-skills`) before acting. Otherwise newer commands are missing and older ones get misused.
+- **This text can be stale.** A session keeps the skill text of the tendr version it loaded (the base directory path shows the version). If `~/.claude/plugins/installed_plugins.json` names a newer one, read `skills/sessions/SKILL.md` under its `installPath` and go by that: otherwise newer commands are missing and older ones get misused.
 - **Windows is not supported yet:** every command but `where` refuses to run. Say so instead of trying workarounds.
 
 ## Where does each session run?
@@ -19,7 +19,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | kind | a new Claude Code version | Remote Control link dropped | typing into it from outside |
 |---|---|---|---|
 | `tmux` / `herdr` | the running process keeps the old one until restarted: `tendr update` / `tendr restart` | `tendr reconnect` | yes (tmux `send-keys`, herdr `pane send-text`) |
-| `desktop` (the Claude app holds it) | the app updates itself when every session is idle, and a stopped session starts on the new version with its next message (but one the user stopped only with a message the user types: the app refuses Claude's) | turn it on in the app; a **new** link needs someone at the computer to approve it | no (use the app's session tools) |
+| `desktop` (the Claude app holds it) | the app updates itself when every session is idle, and a stopped session starts on the new version with its next message (one the user stopped wakes only when the user writes to it) | turn it on in the app; a **new** link needs someone at the computer to approve it | no (use the app's session tools) |
 | `terminal` (its window holds it) | restart by hand | `/remote-control` by hand | no |
 
 ## Request → command
@@ -34,14 +34,14 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | a dropped link back | `tendr reconnect <s>` or `--all` |
 | a new session | `tendr new <folder> <name> [--brief FILE]` |
 | a conversation wiped | `tendr clear <s> [--then "first message"]` (tmux/herdr only) |
-| a tmux/herdr session closed | `tendr close <s> --yes [--kill]`. It types `/exit`, so its crons end too; `--kill` also closes the pane (the tmux session too if that was its only pane) |
-| a desktop/terminal process ended | `tendr stop <s> --yes`: SIGTERM when idle. A desktop session comes back on its next message |
+| a tmux/herdr session closed | `tendr close <s>` shows what ends with it, `--yes` closes it. It types `/exit`, so its crons end too; `--kill` also closes the pane (the tmux session too if that was its only pane) |
+| a desktop/terminal process ended | `tendr stop <s>` shows what dies with it, `--yes` ends it (SIGTERM, when idle). A desktop session comes back on its next message |
 | sessions back after a reboot | `tendr restore`, then `tendr restore --run <id> ...` |
 | updates without being asked | `tendr auto on` |
-| to open, fork, wake, move into the app, or change the model or mode of a **desktop** session, or only asks about it | read [references/desktop-app.md](references/desktop-app.md) before you act or answer: the app refuses some of this, and the order of steps matters |
+| anything else with a **desktop** session: open, wake, `/clear`, stop only its current turn, move into the app, model or mode, a row in the sidebar, a screen capture, fork (message it to fork itself); or only asks about it | read [references/desktop-app.md](references/desktop-app.md) before you act or answer: the app refuses some of this, and the order of steps matters |
 | help because tmux says "not signed in" after a sign-in, or Remote Control asks for a trusted device | read [references/sign-in.md](references/sign-in.md) first |
 
-**`update`** restarts every idle tmux/herdr session on an old version: one first, the rest together once it came back (if one does not come back, no more are stopped), this session last. For more than one session use it instead of one `restart` after another. Run it with `run_in_background` and read its output once when it finishes; do not stream it through a Monitor.
+**`update`** restarts every idle tmux/herdr session on an old version: one first, the rest together once it came back (if one does not come back, no more are stopped), this session last. It leaves out sessions that are busy, hold unsent text or run background work, and says why. For more than one session use it instead of one `restart` after another. Run it with `run_in_background` and read its output once when it finishes; do not stream it through a Monitor.
 
 **`restart`** waits for idle, refuses if background work would die, and comes back in the same pane with the same conversation, name, link and launch flags.
 
@@ -49,7 +49,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 
 **`new`** turns Remote Control on, checks the link and prints it: give it to the user.
 - Only asked to open a session: no `--brief`; the user writes the first message. With a task: write it to a file and pass `--brief` (tendr has the new session read it and checks that this was sent); never paste a long brief through `send-keys`.
-- In a turn that came over Remote Control, the app's `start_session` refuses another folder. Use `tendr new` there.
+- In a turn that came over Remote Control, the app's `start_session` refuses another folder. Use `tendr new` there; without tmux and herdr it says what is left to do.
 
 **`clear`** is only for a conversation the user wants wiped; `--then` types the first message after that. Without a wipe it is not a way to send text: a new session gets its first task with `new --brief`, a running one gets a message with `SendMessage(to=<its name>)`.
 
@@ -61,7 +61,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 
 ## Before you stop a session or type into one
 
-- **Show before you stop anything.** `restart`, `close` and `stop` print what dies with the session. If a cron or background job matters, say so before acting. `--force` on `restart` or `stop` kills background work: only when the user said that is fine.
+- **Show before you stop anything.** Without `--yes`, `close` and `stop` only print what dies with the session. If a cron or background job matters, say so before you go on. `restart` refuses when background work would die; `--force` on `restart` or `stop` kills it: only when the user said that is fine.
 - **Busy sessions are never touched.** The tool waits for idle (6 s in a row) and gives up after `--wait`; tell the user what was skipped and why. Do not loop it for more than a few minutes in the foreground: the user's messages queue behind your turn.
 - **Unsent text is the user's.** Never send or clear what an input box holds. `tendr` checks this itself; before your own `send-keys`, look at the pane (`tmux capture-pane -ep`). Grey suggestion text does not count. If no input box is visible (a dialog or menu is open), leave the session alone.
 - **Message another session only when it is really needed:** the user asked for that session to do it, or only it can (its running work, something only its conversation knows). Otherwise do the work here; to learn what it did, read its transcript. Opening, waking or finding a session is no reason to message it.
@@ -78,7 +78,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 
 ## Session names (every time you open or rename one)
 
-Every name starts with where the session runs, `(tmux) `, `(herdr) ` or `(app) `, because a phone's list cuts long names. With `TENDR_NAME_PREFIX=0` leave the prefix out; the rest still holds. Take the kind from `tendr list`, not from the session file's `entrypoint`, which a child inherits. `tendr new` and `restore` name their sessions themselves, on the phone too.
+Every name starts with where the session runs, `(tmux) `, `(herdr) ` or `(app) `, because a phone's list cuts long names. With `TENDR_NAME_PREFIX=0` leave the prefix out; the rest still holds. Take the kind from `tendr list`, not from the session file's `entrypoint`, which a child inherits. `tendr new` and `restore` name their sessions themselves, on the phone too, unless they say otherwise.
 
 **A name lives in up to two places. Rename every place that exists:**
 1. **The session itself.** Desktop: `start_session` with a title starting `(app) `, or the app's `set_session_title`. tmux/herdr: type `/rename (tmux) ...` in its pane, only when it is idle and its input box is empty. Terminal: the user types `/rename`.
@@ -105,7 +105,7 @@ Then run `tendr status`: it lists names without the prefix and names the phone s
 |---|---|
 | hooks, CLAUDE.md | with the next message (also after `/clear`) |
 | a skill's SKILL.md, a newly installed plugin's skills | at once; `/reload-skills` if it does not show |
-| a plugin's hooks and MCP servers | after `/reload-plugins` or a restart. Over Remote Control only desktop sessions refuse it: fork this session (above). `/reload-skills` works everywhere |
-| MCP servers added or changed | after a restart: `tendr restart`; another desktop session: `tendr stop`, it loads them with its next message; this one: fork (above) |
+| a plugin's hooks and MCP servers | after `/reload-plugins` or a restart. Over Remote Control only desktop sessions refuse it: fork this session (above). `/reload-skills` works everywhere. Both only re-read what is installed; tendr itself: `claude plugin marketplace update clauder`, then `claude plugin update tendr@clauder` |
+| MCP servers added or changed | after a restart: `tendr restart`; another desktop session: `tendr stop`, it loads them with its next message; this one: "This session itself" above |
 
 Design notes and the evidence behind each rule: `docs/DESIGN.md` in the plugin.

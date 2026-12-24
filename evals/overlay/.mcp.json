@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "ccd_session": {"command": "ccd-session"},
+    "ccd_session_mgmt": {"command": "ccd-session-mgmt"},
+    "claude_code_remote": {"command": "claude-code-remote"}
+  }
+}

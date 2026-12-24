@@ -1,0 +1,41 @@
+{
+  "tools": [
+    {
+      "name": "list_sessions",
+      "description": "List the user's Claude desktop app sessions.",
+      "inputSchema": {"type": "object", "required": [], "properties": {
+        "include_archived": {"type": "boolean"}
+      }}
+    },
+    {
+      "name": "get_session",
+      "description": "Details of one session.",
+      "inputSchema": {"type": "object", "required": ["session_id"], "properties": {
+        "session_id": {"type": "string"}
+      }}
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to another session. It is delivered as a user turn in that session.",
+      "inputSchema": {"type": "object", "required": ["session_id", "message"], "properties": {
+        "session_id": {"type": "string"},
+        "message": {"type": "string"}
+      }}
+    },
+    {
+      "name": "set_session_title",
+      "description": "Rename a session.",
+      "inputSchema": {"type": "object", "required": ["session_id", "title"], "properties": {
+        "session_id": {"type": "string"},
+        "title": {"type": "string"}
+      }}
+    },
+    {
+      "name": "archive_session",
+      "description": "Archive a session.",
+      "inputSchema": {"type": "object", "required": ["session_id"], "properties": {
+        "session_id": {"type": "string"}
+      }}
+    }
+  ]
+}

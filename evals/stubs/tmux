@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""tmux with the sessions of $EVAL_SCENARIO: it lists them, shows their screens, takes keys and closes them.
+It shares ~/cwd/.tendr (history, sessions.json) with tendr.py."""
+
+import json
+import os
+import sys
+import time
+
+BOOK = os.path.expanduser("~/cwd/.tendr")
+STATE = os.path.join(BOOK, "sessions.json")
+DATA = os.path.join(os.environ["EVAL_PLUGIN"], "skills/sessions/scripts/tendr_data")
+SCENARIO = os.path.join(DATA, os.environ.get("EVAL_SCENARIO", "desk") + ".json")
+ON_ONE = "capture-pane send-keys has-session display-message display attach kill-session kill-pane kill-window".split()
+QUICK = ("/effort", "/model", "/rename")  # commands that do not start a turn
+
+
+def name(d):
+    return d["tmux"].split(":")[0]
+
+
+def pane(d):
+    return d["tmux"].split(".")[1]
+
+
+def screen(d):
+    said, busy, line = d.get("said", ""), d["status"] == "busy", "─" * 60
+    if said:
+        print("❯ {}\n".format(said))
+    if said.startswith("/effort"):
+        level = said.split()[1:]
+        print("  ⎿  {}\n".format("Set effort level to " + level[-1] if level else "Kept effort level as high"))
+    elif busy:
+        print("⏺ Bash(npm run build)\n  ⎿  Running…\n\n✶ Working… (2m 11s)\n")
+    else:
+        print("⏺ Done. The changes are in place.\n")
+    print("{}\n❯ {}\n{}".format(line, d.get("draft", ""), line))
+    print("  ⏵⏵ bypass permissions on (shift+tab to cycle)" + (" · esc to interrupt" if busy else ""))
+
+
+def press(d, key):
+    if key in ("Enter", "C-m"):
+        if d.get("draft"):
+            d["said"], d["draft"] = d["draft"], ""
+            d["status"] = "idle" if d["said"].startswith(QUICK) else "busy"
+    elif key == "C-u":
+        d["draft"] = ""
+    elif key != "Escape":
+        d["draft"] = d.get("draft", "") + key
+
+
+args = sys.argv[1:]
+os.makedirs(BOOK, exist_ok=True)
+with open(os.path.join(BOOK, "history"), "a") as fh:
+    fh.write("tmux " + " ".join(args) + "\n")
+if not args or args[0] == "-V":
+    print("tmux 3.6")
+    sys.exit()
+
+with open(STATE if os.path.exists(STATE) else SCENARIO) as fh:
+    world = json.load(fh)
+rows = [d for d in world["sessions"] if d.get("tmux")]
+command = args[0]
+target = args[args.index("-t") + 1].lstrip("=").rstrip(":") if "-t" in args else ""
+hit = next((d for d in rows if target.split(":")[0] == name(d) or target == pane(d)), None)
+
+if command in ("ls", "list-sessions"):
+    made = time.strftime("%a %b %e 09:14:02 %Y", time.localtime(time.time() - 86400))
+    for d in rows:
+        print("{}: 1 windows (created {})".format(name(d), made))
+elif command == "list-panes":
+    for d in rows:
+        print("{}:0.0: [200x50] [history 512/50000, 401200 bytes] {} (active)".format(name(d), pane(d)))
+elif command == "kill-server":
+    world["sessions"] = []
+elif command in ON_ONE and not hit:
+    sys.exit("can't find session: " + target)
+elif command == "capture-pane":
+    screen(hit)
+elif command == "send-keys":
+    for i, word in enumerate(args[1:], 1):
+        if word not in ("-t", "-l", "--") and args[i - 1] != "-t":
+            press(hit, word)
+elif command in ON_ONE and command.startswith("kill-"):
+    world["sessions"].remove(hit)
+
+if command == "send-keys" or command.startswith("kill-"):
+    with open(STATE, "w") as fh:
+        json.dump(world, fh, ensure_ascii=False)

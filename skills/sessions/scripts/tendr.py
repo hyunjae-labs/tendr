@@ -1250,9 +1250,20 @@ def main():
         "auto",
         help="restart tmux and herdr sessions onto a new version by themselves, when idle (like the desktop app)",
     )
-    p.add_argument("action", nargs="?", default="status", choices=["status", "on", "off", "run", "exclude", "include"])
+    p.add_argument(
+        "action",
+        nargs="?",
+        default="status",
+        choices=["status", "on", "off", "run", "exclude", "include"],
+        help="default: status. run: one pass now",
+    )
     p.add_argument("name", nargs="?", help="session name for exclude/include")
-    p.add_argument("--every", dest="every_min", type=int, help="minutes between passes (default 10)")
+    p.add_argument(
+        "--every",
+        dest="every_min",
+        type=int,
+        help="minutes until it looks again at sessions that had to wait (default 10)",
+    )
     p.add_argument("--quiet", dest="quiet_min", type=int, help="minutes a session must be idle first (default 15)")
     p.add_argument("--no-reconnect", action="store_true", help="do not relink dropped Remote Control links")
     p.add_argument("--only", help="with on: comma-separated session names to handle, to try it on one first ('' = all)")

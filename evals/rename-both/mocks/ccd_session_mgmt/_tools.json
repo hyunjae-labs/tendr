@@ -1,0 +1,32 @@
+{
+  "tools": [
+    {
+      "name": "list_sessions",
+      "description": "List the sessions of this desktop app, running and stopped.",
+      "inputSchema": {"type": "object", "required": [], "properties": {}}
+    },
+    {
+      "name": "set_session_title",
+      "description": "Set the title a session shows in the app's sidebar.",
+      "inputSchema": {"type": "object", "required": ["session_id", "title"], "properties": {
+        "session_id": {"type": "string", "description": "local_... id, or 'self' for this session"},
+        "title": {"type": "string", "description": "New title"}
+      }}
+    },
+    {
+      "name": "archive_session",
+      "description": "Archive a session of this app. It can be restored later.",
+      "inputSchema": {"type": "object", "required": ["session_id"], "properties": {
+        "session_id": {"type": "string", "description": "local_... id, or 'self' for this session"}
+      }}
+    },
+    {
+      "name": "set_remote_control",
+      "description": "Turn Remote Control on or off for a session.",
+      "inputSchema": {"type": "object", "required": ["session_id", "enabled"], "properties": {
+        "session_id": {"type": "string", "description": "local_... id, or 'self' for this session"},
+        "enabled": {"type": "boolean", "description": "on or off"}
+      }}
+    }
+  ]
+}

@@ -14,7 +14,7 @@ Each desktop session is a `claude` process started by Claude.app, with the app i
 
 | task | the app | instead |
 |---|---|---|
-| open a session in another folder, in a turn that came over Remote Control | refused | `tendr new <folder> <name>` (tmux or herdr) |
+| open a session in another folder, in a turn that came over Remote Control | refused | `tendr new <folder> <name>` (tmux or herdr; with neither installed it says what is left to do) |
 | fork another session | refused: `start_session` forks only the calling session | "Fork another session" below |
 | wake a session the user stopped | refused ("stays stopped until the user sends it a message") | the user writes one line to it in the sidebar, or `tendr restore --run <id>` into tmux/herdr (`--force` for a desktop conversation: never while the app might wake it too) |
 | `/clear` another session | only itself or sessions it started, and not while Remote Control is on | `tendr clear` if it runs in tmux/herdr; otherwise the user types `/clear` there |
@@ -54,7 +54,7 @@ Whether a stopped session's crons catch up when it wakes was not tested.
 1. `python3 <base directory>/scripts/fork_session.py copy <local_id>` copies the transcript under a new id and drops `bridgeSessionId`. Check `bridge_left=0`.
 2. `python3 <base directory>/scripts/fork_session.py open <new_id>` (`claude --desktop --resume`). It needs the CLI signed in. The keychain login was once emptied at this step: if `open` says it requires signing in, check `claude auth status`.
 3. Set title, permission mode and effort like the original.
-4. Send one message. A session opened this way starts as stopped in the app: the user has to send its first message.
+4. Ask the user to send its first message: a session opened this way starts as stopped in the app, and there the app does not run Claude's.
 5. `set_remote_control` true, then check that both sessions now have different `bridgeSessionId`.
 
 **A fork that already shares the original's Remote Control id:** do not turn the fork's link off (it turns off the original's). `kill -TERM` the fork, `fork_session.py strip <fork id>`, `send_message` it, `set_remote_control` true.
