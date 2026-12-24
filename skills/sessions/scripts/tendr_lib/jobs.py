@@ -6,8 +6,8 @@ import os
 import re
 import time
 
-from .base import PROJ_DIR, SHELLS, STATE_DIR, sh
-from .sessions import is_idle, pane_of
+from .base import PROJ_DIR, RC_ARCHIVED, RC_DOWN, RC_UP, SHELLS, STATE_DIR, sh
+from .sessions import MUX, is_idle, kind_of, pane_of
 from .terminal import type_line
 
 TERMINAL_STATES = ("completed", "failed", "killed", "stopped", "cancelled", "timeout", "error")
@@ -38,6 +38,35 @@ def first_ts(f):
 
 def transcript_of(sid):
     return next(iter(glob.glob(os.path.join(PROJ_DIR, "*", "{}.jsonl".format(sid)))), None)
+
+
+def archived_on_phone(d):
+    """The user archived (or deleted) this tmux or herdr session in the phone's or the app's list. That only cuts its
+    link: the process goes on, and Claude Code links it again when it is resumed. Read from Claude Code's own records
+    in the transcript: the session file keeps the dead link for a while, and the conversation may quote the notice."""
+    path = transcript_of(d["sessionId"]) if kind_of(d) in MUX else None
+    if not path:
+        return False
+    archived, link = False, None
+    with open(path, errors="ignore") as fh:
+        for line in fh:
+            if "bridge-session" not in line and "emote" not in line:
+                continue
+            try:
+                m = json.loads(line)
+            except Exception:
+                continue
+            text = m.get("content")
+            if m.get("type") == "bridge-session":
+                new = m.get("bridgeSessionId")
+                if new and new != link:
+                    archived, link = False, new
+            elif m.get("type") == "system" and isinstance(text, str):
+                if RC_UP.search(text) or "<command-name>/remote-control<" in text:
+                    archived = False
+                elif RC_DOWN.search(text):
+                    archived = bool(RC_ARCHIVED.search(text))
+    return archived
 
 
 def derived_from(path):

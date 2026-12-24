@@ -50,7 +50,7 @@ from tendr_lib.base import (
     tmux_has,
     to_epoch,
 )
-from tendr_lib.jobs import background_running, inventory, show_inventory
+from tendr_lib.jobs import archived_on_phone, background_running, inventory, show_inventory
 from tendr_lib.process import launch_cmd
 from tendr_lib.restart import do_clear, do_restart, outcome, reconnect_pane, self_worker
 from tendr_lib.sessions import (
@@ -170,7 +170,13 @@ def cmd_list(a):
         tag = []
         if is_self(d):
             tag.append("this session")
-        tag.append("remote" if d.get("bridgeSessionId") else "no remote")
+        tag.append(
+            "archived on the phone, still running"
+            if archived_on_phone(d)
+            else "remote"
+            if d.get("bridgeSessionId")
+            else "no remote"
+        )
         if k == "desktop":
             tag.append("version {} (managed by the app)".format(d.get("version")))
         elif older(d.get("version"), inst):
@@ -223,7 +229,7 @@ def cmd_status(a):
         )
     inst = installed_version()
     print("installed Claude Code {}".format(inst))
-    old, mcp, down, desk = [], [], [], []
+    old, mcp, down, desk, away = [], [], [], [], []
     for d in sessions():
         k = kind_of(d)
         mj = os.path.join(d["cwd"], ".mcp.json")
@@ -232,12 +238,17 @@ def cmd_status(a):
         if k == "desktop":
             desk.append("{} ({})".format(label(d), d.get("version")))
             continue
+        if archived_on_phone(d):
+            away.append(label(d))
+            continue
         if older(d.get("version"), inst):
             old.append("{} ({})".format(label(d), d.get("version")))
         if k in MUX and rc_dropped(d):
             down.append(label(d) + (" (trusted devices)" if can_drive(d) and RC_TRUSTED in current_screen(d) else ""))
     print("running an old version (update restarts them):", ", ".join(old) or "none")
     print("Remote Control dropped (reconnect --all):", ", ".join(down) or "none")
+    if away:
+        print("archived on the phone, still running (close --archived ends them):", ", ".join(away))
     print(".mcp.json changed after start (restart to load):", ", ".join(mcp) or "none")
     if desk:
         print("desktop app sessions (the app applies updates itself):", ", ".join(desk))
@@ -333,10 +344,19 @@ def cmd_update(a):
     inst = installed_version()
     stale = [d for d in sessions() if kind_of(d) in MUX and older(d.get("version"), inst)]
     me = [d for d in stale if is_self(d)]
+    away = [d for d in stale if not is_self(d) and archived_on_phone(d)]
+    stale = [d for d in stale if d not in away]
     others = [d for d in stale if not is_self(d)]
     print("installed {} · {} tmux/herdr session(s) on an older version".format(inst, len(stale)))
     for d in stale:
         print("- {} ({}){}".format(d.get("name"), d.get("version"), " · this session, last" if is_self(d) else ""))
+    if away:
+        print(
+            "left out, because a restart would put them back on the phone, where the user archived them (`close "
+            "--archived` ends them, `restart <s>` updates one and brings it back): {}".format(
+                ", ".join(label(d) for d in away)
+            )
+        )
     if a.dry_run or not stale:
         return
     others.sort(key=lambda d: d.get("status") != "idle")  # do not make everyone wait for a working one
@@ -356,7 +376,7 @@ def cmd_update(a):
 
 def cmd_reconnect(a):
     if a.all:
-        targets = [d for d in sessions() if rc_dropped(d)]
+        targets = [d for d in sessions() if rc_dropped(d) and not archived_on_phone(d)]
     elif a.session:
         targets = [find(a.session)]
     else:
@@ -720,7 +740,27 @@ def new_in_herdr(a):
 
 
 def cmd_close(a):
-    d = find(a.session)
+    if bool(a.session) == a.archived:
+        sys.exit("give one session, or --archived")
+    if not a.archived:
+        return close_one(find(a.session), a)
+    rows = [d for d in sessions() if not is_self(d) and archived_on_phone(d)]
+    if not rows:
+        print("no tmux or herdr session was archived on the phone")
+    for d in rows:
+        inv = inventory(d)
+        if a.yes and (background_running(inv) or inv["crons"] or inv["wakeup"]):
+            print(
+                "{}: not closed, this would end with it (close it by name):\n{}".format(label(d), show_inventory(inv))
+            )
+            continue
+        try:
+            close_one(d, a)
+        except SystemExit as e:  # busy or unsent text: the others can still be closed
+            print(e)
+
+
+def close_one(d, a):
     if is_self(d):
         sys.exit(
             "not closing the calling session: the user types /exit in it, or closes it from another session or terminal"
@@ -1210,7 +1250,12 @@ def main():
     p = sp.add_parser("shim", help="put a `tendr` command on PATH that always runs the newest installed tendr")
     p.add_argument("--dir", default="~/.local/bin", help="where to write it (default ~/.local/bin)")
     p = sp.add_parser("close", help="close a tmux or herdr session with /exit (its crons end too)")
-    p.add_argument("session")
+    p.add_argument("session", nargs="?")
+    p.add_argument(
+        "--archived",
+        action="store_true",
+        help="every session archived on the phone that has no cron or background work",
+    )
     p.add_argument("--yes", action="store_true", help="close it; without this, only show what ends with it")
     p.add_argument(
         "--kill", action="store_true", help="also close its pane (the tmux session too if that was its only pane)"

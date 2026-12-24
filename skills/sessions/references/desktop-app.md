@@ -73,7 +73,7 @@ Same conversation, crons included:
 ## Sidebar rows
 
 - A row with a struck-through laptop icon is a conversation started in a terminal whose process is gone. It points to the same transcript as the app session of the same id, so archive it, never delete it.
-- Archiving a session that still runs in a terminal drops its Remote Control link (code 4090).
+- Archiving a session that still runs in a terminal drops its Remote Control link (code 4090) and does not end it: `tendr close --archived` does (`tendr stop` for a plain terminal).
 - When `tendr restore` says a row used the conversation before a `/clear`, leave that row alone: archiving it would end the session using it now.
 - Was a transcript deleted? After the sidebar's Delete the app's log first says "Archived session", but `<id>.desktop-released.json` next to the transcript says `"reason": "delete"`.
 

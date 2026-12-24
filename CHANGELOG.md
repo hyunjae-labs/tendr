@@ -7,6 +7,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.22] - 2026-12-24
+
+**Sessions you archived on the phone stay out of its list, and one command closes them.**
+
+### What was wrong
+
+Archiving a tmux or herdr session on the phone only cuts its link. The session keeps running on the computer. When `tendr update` restarted it, Claude Code linked it again and it was back in the phone's list.
+
+### How it is fixed
+
+- `tendr update`, `tendr reconnect --all` and auto mode leave archived sessions alone. `update` names them.
+- `tendr list` and `tendr status` show which sessions are archived on the phone but still running.
+- New: `tendr close --archived` shows them and what would end with them, `--yes` closes them. One with a cron or background work is not closed this way; close it by name.
+- `tendr restart <session>` still restarts an archived session. It is then back in the phone's list.
+
+### How to update
+
+`claude plugin marketplace update clauder`, then `claude plugin update tendr@clauder`. The commands work at once; an open session reads the new text after `/reload-plugins` or a restart.
+
 ## [0.9.21] - 2026-12-24
 
 **Claude keeps all of the instructions for your sessions, also in a long conversation.**

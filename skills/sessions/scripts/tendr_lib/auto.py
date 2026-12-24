@@ -10,7 +10,7 @@ import sys
 import time
 
 from .base import CLAUDE_DIR, HOME, ME, STATE_DIR, has_tmux, load_json, save_json
-from .jobs import background_running, inventory, transcript_of
+from .jobs import archived_on_phone, background_running, inventory, transcript_of
 from .restart import do_restart, outcome, reconnect_pane
 from .sessions import (
     MUX,
@@ -316,6 +316,8 @@ def auto_pass(dry=False, out=print):
             facts, t = auto_facts(d, conf, {k: st[k] for k in ("backoff_until", "last_result", "given_up") if k in st})
             go, why = auto_verdict(facts, conf, t)
             what = "update {} -> {}".format(d.get("version"), inst) if stale else "relink Remote Control"
+            if stale and archived_on_phone(d):  # a restart would put it back on the phone
+                go, why = False, "archived on the phone, left alone"
             if go and attempts >= limit:
                 go, why = (
                     False,

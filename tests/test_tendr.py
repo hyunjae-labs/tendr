@@ -99,6 +99,94 @@ class RemoteControlScreen(unittest.TestCase):
         self.assertFalse(h.rc_dropped_screen("just output"))
 
 
+class ArchivedOnPhone(unittest.TestCase):
+    OFF = "Remote Control disconnected \u2014 "
+    ENDED = OFF + "this session was ended or archived from another device or app (code 4090)"
+    GONE = OFF + "the server no longer reports this session \u2014 it may have been deleted from another device or app"
+    UP = "/remote-control is active \u00b7 Continue here, on your phone, or at https://claude.ai/code/session_01ABC"
+
+    def check(self, rows, kind="tmux"):
+        import tempfile
+        from unittest import mock
+
+        KEY = {"bridge-session": "bridgeSessionId"}
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("".join(json.dumps({"type": k, KEY.get(k, "content"): c}) + "\n" for k, c in rows))
+        try:
+            with mock.patch.object(jobs, "transcript_of", lambda sid: f.name):
+                with mock.patch.object(jobs, "kind_of", lambda d: kind):
+                    return jobs.archived_on_phone({"sessionId": "s", "bridgeSessionId": "session_1"})
+        finally:
+            os.unlink(f.name)
+
+    def test_both_notices_count(self):
+        self.assertTrue(self.check([("system", self.UP), ("system", self.ENDED)]))
+        self.assertTrue(self.check([("system", self.GONE), ("user", "thanks")]))
+
+    def test_linked_again(self):
+        self.assertFalse(self.check([("system", self.ENDED), ("system", self.UP)]))
+        old, new = ("bridge-session", "cse_1"), ("bridge-session", "cse_2")
+        self.assertTrue(self.check([old, ("system", self.ENDED), old]))  # the old link is written again
+        self.assertFalse(self.check([old, ("system", self.ENDED), old, new]))
+        command = "<command-name>/remote-control</command-name>"  # by hand: no notice follows
+        self.assertFalse(self.check([old, ("system", self.ENDED), ("system", command), old]))
+
+    def test_another_reason_is_not_archiving(self):
+        self.assertFalse(self.check([("system", self.ENDED), ("system", self.OFF + "Trusted devices now required")]))
+
+    def test_the_conversation_may_quote_it(self):
+        self.assertFalse(self.check([("user", self.ENDED), ("assistant", self.ENDED)]))
+
+    def test_only_tmux_and_herdr(self):
+        self.assertFalse(self.check([("system", self.ENDED)], kind="desktop"))
+
+    def run_cmd(self, cmd, **args):
+        """Run a command with three sessions: archived, archived with a cron, and linked."""
+        import argparse
+        import contextlib
+        import io
+        from unittest import mock
+
+        rows = [
+            {"name": n, "pid": i, "sessionId": n, "version": "1.0.0"} for i, n in enumerate(("old", "cron", "live"))
+        ]
+        done = []
+        nothing = {"crons": [], "wakeup": None}
+        fakes = {
+            "sessions": lambda: rows,
+            "kind_of": lambda d: "tmux",
+            "is_self": lambda d: False,
+            "installed_version": lambda: "2.0.0",
+            "archived_on_phone": lambda d: d["name"] != "live",
+            "rc_dropped": lambda d: True,
+            "inventory": lambda d: dict(nothing, crons=["x"] if d["name"] == "cron" else []),
+            "background_running": lambda inv: False,
+            "show_inventory": lambda inv: "",
+            "label": lambda d: d["name"],
+            "wait_idle": lambda d, w: False,
+            "do_restart": lambda pid, w, shared=False: done.append(rows[pid]["name"]) or "restarted: x",
+            "close_one": lambda d, a: done.append(d["name"]),
+        }
+        out = io.StringIO()
+        with mock.patch.multiple(tendr, **fakes), contextlib.redirect_stdout(out):
+            cmd(argparse.Namespace(**args))
+        return done, out.getvalue()
+
+    def test_update_leaves_them_out_and_names_them(self):
+        done, out = self.run_cmd(tendr.cmd_update, dry_run=False, wait=1)
+        self.assertEqual(done, ["live"])
+        self.assertIn("old, cron", out)
+
+    def test_reconnect_all_leaves_them_out(self):
+        _, out = self.run_cmd(tendr.cmd_reconnect, all=True, session=None, wait=1, no_restart=False)
+        self.assertEqual(out, "- live: busy, left alone\n")
+
+    def test_close_archived_keeps_one_with_a_cron(self):
+        done, out = self.run_cmd(tendr.cmd_close, session=None, archived=True, yes=True, kill=False, wait=1)
+        self.assertEqual(done, ["old"])
+        self.assertIn("cron: not closed", out)
+
+
 class CommandLine(unittest.TestCase):
     def test_carries_settings_and_rebuilds_identity(self):
         argv = [

@@ -34,14 +34,14 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | a dropped link back | `tendr reconnect <s>` or `--all` |
 | a new session | `tendr new <folder> <name> [--brief FILE]` |
 | a conversation wiped | `tendr clear <s> [--then "first message"]` (tmux/herdr only) |
-| a tmux/herdr session closed | `tendr close <s>` shows what ends with it, `--yes` closes it. It types `/exit`, so its crons end too; `--kill` also closes the pane (the tmux session too if that was its only pane) |
+| a tmux/herdr session closed | `tendr close <s>` shows what ends with it, `--yes` closes it. It types `/exit`, so its crons end too; `--kill` also closes the pane (the tmux session too if that was its only pane). `--archived` instead of `<s>`: all that the user archived on the phone |
 | a desktop/terminal process ended | `tendr stop <s>` shows what dies with it, `--yes` ends it (SIGTERM, when idle). A desktop session comes back on its next message |
 | sessions back after a reboot | `tendr restore`, then `tendr restore --run <id> ...` |
 | updates without being asked | `tendr auto on` |
 | anything else with a **desktop** session: open, wake, `/clear`, stop only its current turn, move into the app, model or mode, a row in the sidebar, a screen capture, fork (message it to fork itself); or only asks about it | read [references/desktop-app.md](references/desktop-app.md) before you act or answer: the app refuses some of this, and the order of steps matters |
 | help because tmux says "not signed in" after a sign-in, or Remote Control asks for a trusted device | read [references/sign-in.md](references/sign-in.md) first |
 
-**`update`** restarts every idle tmux/herdr session on an old version: one first, the rest together once it came back (if one does not come back, no more are stopped), this session last. It leaves out sessions that are busy, hold unsent text or run background work, and says why. For more than one session use it instead of one `restart` after another. Run it with `run_in_background` and read its output once when it finishes; do not stream it through a Monitor.
+**`update`** restarts every idle tmux/herdr session on an old version: one first, the rest together once it came back (if one does not come back, no more are stopped), this session last. It leaves out sessions that are busy, hold unsent text or run background work, and says why. Also those **archived on the phone**: that only cuts the link, the process goes on, and a restart would put them back in the list. Name them and offer `tendr close --archived`. For more than one session use it instead of one `restart` after another. Run it with `run_in_background` and read its output once when it finishes; do not stream it through a Monitor.
 
 **`restart`** waits for idle, refuses if background work would die, and comes back in the same pane with the same conversation, name, link and launch flags.
 
@@ -66,7 +66,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 - **Unsent text is the user's.** Never send or clear what an input box holds. `tendr` checks this itself; before your own `send-keys`, look at the pane (`tmux capture-pane -ep`). Grey suggestion text does not count. If no input box is visible (a dialog or menu is open), leave the session alone.
 - **Message another session only when it is really needed:** the user asked for that session to do it, or only it can (its running work, something only its conversation knows). Otherwise do the work here; to learn what it did, read its transcript. Opening, waking or finding a session is no reason to message it.
 - **A message to a session in another permission mode is not run,** and sending again does not help. Do not change modes yourself: give the user that session's name and one line to paste there. A session opened from the phone starts in a lower mode than the user's default.
-- **Tidy up desktop sessions with `archive_session`** (can be restored). **Never the sidebar's Delete:** it removes the transcript (`.jsonl`) for good. Do not archive a session that still runs in a terminal: that drops its Remote Control link.
+- **Tidy up desktop sessions with `archive_session`** (can be restored). **Never the sidebar's Delete:** it removes the transcript (`.jsonl`) for good. Archiving one that runs in a terminal does not end it.
 - **Signing in:** by default do not type a sign-in code or password for the user; if the user's own instructions (their CLAUDE.md, or what they say now) allow it, follow those. When `status` says not signed in, the user runs `claude auth login` in a plain terminal (not one inside the desktop app); tmux, herdr and plain terminals share that login.
 
 ## This session itself

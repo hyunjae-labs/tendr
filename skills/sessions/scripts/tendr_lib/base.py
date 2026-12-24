@@ -125,6 +125,7 @@ class HerdrError(Exception):
 SHELL_QUESTION = re.compile(r"\[[Yy]/[Nn]\]|\[[Yy]es/[Nn]o\]|\(y/n\)", re.I)
 RC_UP = re.compile(r"remote-control is active|Remote Control (?:is )?(?:active|connected)", re.I)
 RC_DOWN = re.compile(r"Remote Control disconnected", re.I)
+RC_ARCHIVED = re.compile(r"ended or archived from another device|server no longer reports this session", re.I)
 BANNER = "Claude Code v"  # printed once when a process starts
 
 

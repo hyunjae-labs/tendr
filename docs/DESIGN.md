@@ -317,6 +317,11 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 - **Cause:** after a conversation is summarised, Claude Code puts back only the first 5,000 tokens of a skill. The text had grown to about 8,400, so everything after the first 5,000, the rules for desktop sessions among them, was past the cut.
 - **Decision (2026-12-24):** `SKILL.md` stays under 5,000 tokens and keeps every rule Claude could break without noticing. Desktop-app procedures are in `references/desktop-app.md`, sign-in repairs in `references/sign-in.md`, options in `--help`, dates and causes here.
 
+### 45. Archived on the phone means "I am done with it"
+
+- **Cause:** archiving a tmux or herdr session on the phone or in the app cuts its link (code 4090) and leaves the process running. `claude --resume` links the conversation again even without `--remote-control` (v2.1.358, 2026-12-24, nine sessions), so every `update` put archived sessions back in the list.
+- **Decision:** `update`, `reconnect --all` and auto mode leave them out; `close --archived` ends them. tendr reads Claude Code's records in the transcript: the notice may have scrolled off the screen, and the session file still showed the dead link right after archiving. It does not close them by itself: the phone's list gives no sign that work is still going on.
+
 ---
 
 ## Other things worth knowing
