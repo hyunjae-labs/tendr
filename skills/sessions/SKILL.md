@@ -66,7 +66,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 - **Unsent text is the user's.** Never send or clear what an input box holds. `tendr` checks this itself; before your own `send-keys`, look at the pane (`tmux capture-pane -ep`). Grey suggestion text does not count. If no input box is visible (a dialog or menu is open), leave the session alone.
 - **Message another session only when it is really needed:** the user asked for that session to do it, or only it can (its running work, something only its conversation knows). Otherwise do the work here; to learn what it did, read its transcript. Opening, waking or finding a session is no reason to message it.
 - **A message to a session in another permission mode is not run,** and sending again does not help. Do not change modes yourself: give the user that session's name and one line to paste there. A session opened from the phone starts in a lower mode than the user's default.
-- **Tidy up desktop sessions with `archive_session`** (can be restored). **Never the sidebar's Delete:** it removes the transcript (`.jsonl`) for good. Do not archive one that still runs in a terminal: that drops its Remote Control link.
+- **Tidy up desktop sessions with `archive_session`** (can be restored). **Never the sidebar's Delete:** it removes the transcript (`.jsonl`) for good. Do not archive a session that still runs in a terminal: that drops its Remote Control link.
 - **Signing in:** by default do not type a sign-in code or password for the user; if the user's own instructions (their CLAUDE.md, or what they say now) allow it, follow those. When `status` says not signed in, the user runs `claude auth login` in a plain terminal (not one inside the desktop app); tmux, herdr and plain terminals share that login.
 
 ## This session itself
@@ -107,6 +107,5 @@ Then run `tendr status`: it lists names without the prefix and names the phone s
 | a skill's SKILL.md, a newly installed plugin's skills | at once; `/reload-skills` if it does not show |
 | a plugin's hooks and MCP servers | after `/reload-plugins` or a restart. Over Remote Control only desktop sessions refuse it: fork this session (above). `/reload-skills` works everywhere |
 | MCP servers added or changed | after a restart: `tendr restart`; another desktop session: `tendr stop`, it loads them with its next message; this one: fork (above) |
-| Claude Code version (tmux, herdr, terminal) | after a restart |
 
 Design notes and the evidence behind each rule: `docs/DESIGN.md` in the plugin.
