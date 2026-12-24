@@ -263,6 +263,7 @@ tendr puts this into one tool and a guide Claude reads. Every rule comes from a 
 
 ```
 skills/sessions/SKILL.md            the guide Claude reads (when and how to use it, what to keep)
+skills/sessions/references/         steps for rare work: the desktop app's sessions, sign-in repairs
 skills/sessions/scripts/tendr.py    the command line
 skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions → jobs → restart → auto · notice
 skills/sessions/scripts/tendr_notice.py  entry the update-notice hook runs

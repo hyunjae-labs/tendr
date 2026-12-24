@@ -263,6 +263,7 @@ tendr은 이걸 하나의 도구와 Claude가 읽는 설명서로 묶었습니�
 
 ```
 skills/sessions/SKILL.md            Claude가 읽는 설명서(언제, 어떻게 쓰는지, 지킬 것)
+skills/sessions/references/         드물게 하는 일의 순서(데스크톱 앱 세션, 로그인 복구)
 skills/sessions/scripts/tendr.py    명령줄
 skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions → jobs → restart → auto · notice
 skills/sessions/scripts/tendr_notice.py  업데이트 알림 훅이 부르는 진입 파일

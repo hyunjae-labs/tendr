@@ -288,8 +288,40 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 
 ---
 
+## What the skill text rests on
+
+### 40. A session keeps the skill text it loaded
+
+- **Symptom:** on 2026-12-21 a session that had loaded tendr 0.9.2 used `clear --then` to give a new session its first task, because `new --brief` did not exist in its text.
+- **Decision:** the skill says how to compare the loaded version with `installed_plugins.json` and how to bring it up to date. `tendr notice` does not help here: it prints the Claude Code version, not tendr's.
+
+### 41. Names: which one is used, and what changes the phone's
+
+- `restore` names a conversation by the name set by hand, else the desktop app's title for it, else Claude Code's automatic title, and puts the environment prefix in front. It types `/remote-control` if the link does not come up by itself.
+- The phone lists the claude.ai Remote Control session, titled when its link was made. After a desktop session is restarted, Claude Code can replace that title with an automatic one made from the user's next message (2026-12-22, two sessions).
+- The app's records name the conversation a row uses now (`cliSessionId`) and the ones it used before a `/clear` (`priorCliSessionIds`). Only the first would resume it, so only that one makes `restore` refuse.
+
+### 42. Messaging other sessions
+
+- **Decision (user, 2026-12-23):** opening, waking or finding a session is no reason to send it a message; when the user only asked to open one, the user writes the first message. The cause is note 16: a message between two permission modes is held and dropped, and a session opened from the phone starts in a lower mode (2026-12-22).
+
+### 43. What the app refuses over Remote Control
+
+- `archive_session('self')`: "a Remote Control client". `set_remote_control(self, false)`: "started from your phone … To end it, end the session". So a desktop session ends itself with `stop self` (2026-12-21).
+- `claude --desktop` with a prompt: "--desktop doesn't take a prompt yet"; without one it only opens an empty new-session view on the computer (2026-12-21).
+- `/reload-plugins` is refused in desktop-app sessions only. In tmux and herdr sessions it works from the phone and when typed into the pane (2026-12-21).
+- On 2026-12-21 the keychain login was emptied the moment the first `claude --desktop --resume` started. The cause was not isolated.
+
+### 44. Rare procedures live in `references/`
+
+- **Cause:** after a conversation is summarised, Claude Code puts back only the first 5,000 tokens of a skill. The text had grown to about 8,400, so the rules for desktop sessions were lost.
+- **Decision (2026-12-24):** `SKILL.md` stays under 5,000 tokens and keeps every rule Claude could break without noticing. Desktop-app procedures are in `references/desktop-app.md`, sign-in repairs in `references/sign-in.md`, options in `--help`, dates and causes here.
+
+---
+
 ## Other things worth knowing
 
+- **When the update-notice hook says nothing:** on Windows, in desktop-app sessions, and while auto mode is on.
 - **What a running session picks up without a restart** (v2.1.332): hooks in `.claude/settings.json`, `CLAUDE.md` edits and skills are picked up on the next prompt. A new MCP server in `.mcp.json` is not (not even listed in `/mcp`), and neither is a new Claude Code version. `status` flags sessions whose `.mcp.json` changed after they started; user-scope servers added with `claude mcp add` cannot be told apart this way.
 - **After a reboot**, tmux-continuum may bring back empty shells in the right folders. `restore` reuses those panes. Restoring 18 sessions took 3 min 36 s (about 14 s each, 2026-12-02). A resumed session can restart the heavy job it was running; watch memory for the first minutes.
 - **Untitled sessions** can only be matched by time in `restore`; tendr says so.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """tendr: keep long-running Claude Code sessions current, connected, and safe to restart.
 
-Claude Code runs in three ways, and each needs different handling:
+Claude Code runs in four ways, and each needs different handling:
   tmux      the CLI inside tmux. Survives closed windows and app restarts; other
             sessions can read its screen and type into it. A new Claude Code
             version is installed on disk, but a running session keeps the old
             one until it is restarted.
+  herdr     the CLI inside herdr (herdr.dev). The same as tmux.
   desktop   started by the Claude desktop app. The app owns the process, updates
             Claude Code by itself when every session is idle, and restarts a
             stopped session when a message arrives.
@@ -14,7 +15,7 @@ Claude Code runs in three ways, and each needs different handling:
 
 Every live session writes ~/.claude/sessions/<pid>.json (name, folder, id, version,
 tmux pane, idle/busy, Remote Control link). tendr reads those files, the
-transcripts in ~/.claude/projects, and (for tmux) the screen of each pane.
+transcripts in ~/.claude/projects, and (for tmux and herdr) the screen of each pane.
 
 Usage: python3 tendr.py <command> ...   (python3 tendr.py -h for the list)"""
 
@@ -207,8 +208,9 @@ def cmd_status(a):
     au = auth()
     if au and not au.get("loggedIn"):
         print(
-            "not signed in: the user runs `claude auth login` in a terminal (Claude does not type sign-in codes). "
-            "Still not signed in after that on macOS: see README, 'Signed in but tmux says not signed in'"
+            "not signed in: the user runs `claude auth login` in a terminal (Claude types a sign-in code only if the "
+            "user's own instructions allow it). Still not signed in after that on macOS: see references/sign-in.md in "
+            "this skill's folder"
         )
     if au.get("loginExpiresAt"):
         dl = (to_epoch(au["loginExpiresAt"]) - time.time()) / 86400
@@ -720,7 +722,9 @@ def new_in_herdr(a):
 def cmd_close(a):
     d = find(a.session)
     if is_self(d):
-        sys.exit("not closing the calling session")
+        sys.exit(
+            "not closing the calling session: the user types /exit in it, or closes it from another session or terminal"
+        )
     if kind_of(d) not in MUX:
         sys.exit("{} session: use stop".format(kind_of(d)))
     print("{} | {} | {}".format(d.get("name"), d.get("tmux") or pane_of(d), d.get("status")))
@@ -1150,24 +1154,29 @@ def main():
         help="restart a tmux or herdr session: same conversation, link, name and flags",
     )
     p.add_argument("session")
-    p.add_argument("--wait", type=int, default=100, help="seconds to wait for it to be idle")
-    p.add_argument("--force", action="store_true", help="restart even if background work dies")
+    p.add_argument("--wait", type=int, default=100, help="seconds to wait for it to be idle (default 100)")
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="restart even if background work dies (only when the user said that is fine) or its launch flags cannot be "
+        "read (they are lost)",
+    )
     p.add_argument("--verify", action="store_true", help="have the restarted session confirm its crons")
     p = sp.add_parser("_restart_worker")
     p.add_argument("pid")
     p.add_argument("--force", action="store_true")
     p.add_argument("--verify", action="store_true")
     p = sp.add_parser("update", help="restart every idle tmux or herdr session on an old version (this one last)")
-    p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--wait", type=int, default=60)
+    p.add_argument("--dry-run", action="store_true", help="only list the sessions on an old version")
+    p.add_argument("--wait", type=int, default=60, help="seconds to wait for each to be idle (default 60)")
     p = sp.add_parser("reconnect", help="bring Remote Control back on tmux or herdr sessions whose link dropped")
     p.add_argument("session", nargs="?")
-    p.add_argument("--all", action="store_true")
-    p.add_argument("--wait", type=int, default=30)
+    p.add_argument("--all", action="store_true", help="every session that had a link and lost it")
+    p.add_argument("--wait", type=int, default=30, help="seconds to wait for each to be idle (default 30)")
     p.add_argument("--no-restart", action="store_true", help="do not restart a session that refuses with /login")
     p = sp.add_parser("clear", help="/clear a tmux or herdr session (this one after the turn)")
     p.add_argument("session")
-    p.add_argument("--wait", type=int, default=60)
+    p.add_argument("--wait", type=int, default=60, help="seconds to wait for it to be idle (default 60)")
     p.add_argument("--then", help="first message after clearing")
     p = sp.add_parser("_clear_worker")
     p.add_argument("pid")
@@ -1185,7 +1194,11 @@ def main():
     )
     p.add_argument("--tmux", help="tmux session name (default: the folder name)")
     p.add_argument("--no-rc", action="store_true", help="without Remote Control")
-    p.add_argument("--skip-permissions", action="store_true", help="add --dangerously-skip-permissions")
+    p.add_argument(
+        "--skip-permissions",
+        action="store_true",
+        help="add --dangerously-skip-permissions (only when the user asked for it)",
+    )
     p.add_argument(
         "--brief",
         help="a file the new session should read first: once it is up, tendr types one line asking it to, and checks it was sent",
@@ -1198,14 +1211,20 @@ def main():
     p.add_argument("--dir", default="~/.local/bin", help="where to write it (default ~/.local/bin)")
     p = sp.add_parser("close", help="close a tmux or herdr session with /exit (its crons end too)")
     p.add_argument("session")
-    p.add_argument("--yes", action="store_true")
-    p.add_argument("--kill", action="store_true", help="also close the tmux session")
-    p.add_argument("--wait", type=int, default=60)
+    p.add_argument("--yes", action="store_true", help="close it; without this, only show what ends with it")
+    p.add_argument(
+        "--kill", action="store_true", help="also close its pane (the tmux session too if that was its only pane)"
+    )
+    p.add_argument("--wait", type=int, default=60, help="seconds to wait for it to be idle (default 60)")
     p = sp.add_parser("stop", help="end a desktop-app or terminal session's process (SIGTERM, when idle)")
     p.add_argument("session")
-    p.add_argument("--yes", action="store_true")
-    p.add_argument("--force", action="store_true")
-    p.add_argument("--wait", type=int, default=60)
+    p.add_argument("--yes", action="store_true", help="stop it; without this, only show what dies with it")
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="stop even if background work or a wakeup dies (only when the user said that is fine)",
+    )
+    p.add_argument("--wait", type=int, default=60, help="seconds to wait for it to be idle (default 60)")
     p = sp.add_parser(
         "restore", help="after a reboot: list recent sessions that are not running, and start them in tmux or herdr"
     )
@@ -1215,9 +1234,13 @@ def main():
         choices=("tmux", "herdr"),
         help="where to open it (default: herdr if this runs in herdr, else tmux, else herdr)",
     )
-    p.add_argument("--hours", type=float, default=48)
-    p.add_argument("--run", nargs="+")
-    p.add_argument("--skip-permissions", action="store_true")
+    p.add_argument("--hours", type=float, default=48, help="how far back to look (default 48)")
+    p.add_argument("--run", nargs="+", metavar="ID", help="resume these session ids (or their first characters)")
+    p.add_argument(
+        "--skip-permissions",
+        action="store_true",
+        help="add --dangerously-skip-permissions (only when the user asked for it)",
+    )
     p.add_argument(
         "--force",
         action="store_true",
@@ -1234,6 +1257,7 @@ def main():
     p.add_argument("--no-reconnect", action="store_true", help="do not relink dropped Remote Control links")
     p.add_argument("--only", help="with on: comma-separated session names to handle, to try it on one first ('' = all)")
     p.add_argument("--dry-run", action="store_true", help="with run: decide only")
+    p.epilog = "Logs in ~/.claude/tendr/: auto.log has only changes and actions, auto.launchd.log only crashes."
     a = ap.parse_args()
     if sys.platform == "win32" and a.cmd not in (None, "where"):
         # Reading and restarting Claude Code processes is built on POSIX (signals, /proc or sysctl, ps). On Windows the
