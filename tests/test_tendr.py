@@ -939,7 +939,7 @@ class AppOwner(unittest.TestCase):
 
     def test_row_that_moved_on_after_clear_is_not_an_owner(self):
         o = tendr.app_owner("OLD", self.recs)
-        self.assertEqual(o, {"current": [], "earlier": ["(app) heimdall"]})
+        self.assertEqual(o, {"current": [], "earlier": ["(app) heimdall"], "archived": ["(app) gone"]})
         self.assertFalse(tendr.app_holds(o, True))
 
     def test_row_using_it_now_is_the_owner(self):
@@ -951,6 +951,83 @@ class AppOwner(unittest.TestCase):
         self.assertIsNone(tendr.app_owner("OLD", None))
         self.assertTrue(tendr.app_holds(None, True))
         self.assertFalse(tendr.app_holds(None, False))
+
+
+class RestoreLink(unittest.TestCase):
+    """A conversation an app row uses, archived or not, must come back under a new phone address (2026-12-26: the app
+    hid the restored session as archived, and unarchiving it started a second process)."""
+
+    def transcript(self):
+        import tempfile
+
+        path = os.path.join(tempfile.mkdtemp(), "SID.jsonl")
+        with open(path, "wb") as fh:
+            fh.write(b'{"type":"bridge-session","bridgeSessionId":"cse_01AB","lastSequenceNum":3}\n')
+            fh.write(b'{"type":"user","message":"\xff \xed\x95\x9c"}\n')
+        os.chmod(path, 0o600)
+        return path
+
+    def test_archived_or_current_row_gives_up_the_old_address(self):
+        for owner in (
+            {"current": [], "earlier": [], "archived": ["(app) x"]},
+            {"current": ["(app) x"], "earlier": [], "archived": []},
+        ):
+            path = self.transcript()
+            self.assertTrue(tendr.drop_app_link(path, owner))
+            with open(path, "rb") as fh:
+                lines = fh.read().splitlines()
+            self.assertEqual(json.loads(lines[0].decode()), {"type": "bridge-session", "lastSequenceNum": 3})
+            self.assertEqual(lines[1], b'{"type":"user","message":"\xff \xed\x95\x9c"}')  # byte for byte
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_other_conversations_keep_their_address(self):
+        path = self.transcript()
+        for owner in (None, {"current": [], "earlier": ["(app) x"], "archived": []}):
+            self.assertFalse(tendr.drop_app_link(path, owner))
+        with open(path, errors="replace") as fh:
+            self.assertEqual(tendr.links_in(fh.read()), {"session_01AB"})
+
+    def restore(self, owner_rows, age_hours):
+        """cmd_restore on one old transcript with tmux faked. Returns what it printed and the transcript's links."""
+        import contextlib
+        import io
+        import types
+        from unittest import mock
+
+        path = self.transcript()
+        old = time.time() - age_hours * 3600
+        os.utime(path, (old, old))
+        a = types.SimpleNamespace(hours=48, run=["SID"], force=False, skip_permissions=False)
+        out = io.StringIO()
+        fakes = {
+            "PROJ_DIR": os.path.dirname(os.path.dirname(path)),
+            "sessions": lambda: [],
+            "app_records": lambda: owner_rows,
+            "launch_dir": lambda d, f: os.path.dirname(f),
+            "mux_for": lambda a: "tmux",
+            "tmux_has": lambda n: False,
+            "wait_shell": lambda t: None,
+            "wait_session": lambda m, t, n: ({"sessionId": "SID"}, None),
+            "ensure_link": lambda s, t: "https://claude.ai/code/session_NEW",
+        }
+        real = tendr.sh
+        fakes["sh"] = lambda c, **k: real(c, **k) if c[0] == "tail" else ""
+        with mock.patch.multiple(tendr, **fakes), mock.patch.object(
+            tendr.glob, "glob", lambda p: [path]
+        ), mock.patch.object(tendr.time, "sleep", lambda s: None), contextlib.redirect_stdout(out):
+            tendr.cmd_restore(a)
+        with open(path, errors="replace") as fh:
+            return out.getvalue(), tendr.links_in(fh.read())
+
+    def test_restore_of_an_archived_app_conversation(self):
+        out, links = self.restore([{"title": "(app) x", "cliSessionId": "SID", "isArchived": True}], 1)
+        self.assertEqual(links, set())
+        self.assertIn("Leave that row archived", out)
+
+    def test_restore_by_id_finds_an_old_conversation_and_keeps_its_address(self):
+        out, links = self.restore([], 500)
+        self.assertIn("-> up", out)
+        self.assertEqual(links, {"session_01AB"})
 
 
 class RestoreName(unittest.TestCase):

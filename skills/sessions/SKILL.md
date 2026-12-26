@@ -36,7 +36,7 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 | a conversation wiped | `tendr clear <s> [--then "first message"]` (tmux/herdr only) |
 | a tmux/herdr session closed | `tendr close <s>` shows what ends with it, `--yes` closes it. It types `/exit`, so its crons end too; `--kill` also closes the pane (the tmux session too if that was its only pane). `--archived` instead of `<s>`: all the user archived on the phone; `--auto 1`: by itself from now on (`0`, the default: not) |
 | a desktop/terminal process ended | `tendr stop <s>` shows what dies with it, `--yes` ends it (SIGTERM, when idle). A desktop session comes back on its next message |
-| sessions back after a reboot | `tendr restore`, then `tendr restore --run <id> ...` |
+| sessions back after a reboot, or an older one | `tendr restore`, then `tendr restore --run <id> ...` |
 | updates without being asked | `tendr auto on` |
 | anything else with a **desktop** session: open, wake, `/clear`, stop only its current turn, move into the app, model or mode, a row in the sidebar, a screen capture, fork (message it to fork itself); or only asks about it | read [references/desktop-app.md](references/desktop-app.md) before you act or answer: the app refuses some of this, and the order of steps matters |
 | help because tmux says "not signed in" after a sign-in, or Remote Control asks for a trusted device | read [references/sign-in.md](references/sign-in.md) first |
@@ -53,9 +53,9 @@ Run `tendr where` (this session) and `tendr list` (all of them) first. What you 
 
 **`clear`** is only for a conversation the user wants wiped; `--then` types the first message after that. Without a wipe it is not a way to send text: a new session gets its first task with `new --brief`, a running one gets a message with `SendMessage(to=<its name>)`.
 
-**`reconnect`** types `/remote-control` and waits for the link, without a restart. A named session is linked even if it never had a link; `--all` takes only those that lost theirs. A session that answers with `/login` is restarted instead (`--no-restart` prevents that). A new link is a new address: tell the user the phone shows no earlier messages there, while the conversation itself is intact.
+**`reconnect`** types `/remote-control` and waits for the link, without a restart. A named session is linked even if it never had a link; `--all` takes only those that lost theirs. A session that answers with `/login` is restarted instead (`--no-restart` prevents that). On a new address the phone shows no earlier messages; tell the user the conversation is intact.
 
-**`restore`** resumes conversations in tmux or herdr under their name and prints the phone links. It refuses one that a desktop-app row uses now: that one wakes with its next message there. `--force` resumes it anyway and names the row: archive that row, or a message there starts a second process on the same conversation.
+**`restore`** resumes conversations in tmux or herdr and prints the phone links. It refuses one that a desktop-app row uses now: a message there wakes it. `--force` resumes it anyway: archive the row it names, or a message there starts a second process on the same conversation. One from the app's archive gets a new phone address; unarchiving its row starts a second process too. To have it in the app, only `unarchive_session` it.
 
 **`auto`** (macOS) restarts stale tmux/herdr sessions by itself after a Claude Code update, when it is safe. Ask the user before turning it on; `--only <name>` tries it on one session first. `auto status` says why one has not updated yet; `auto exclude <name>` is for a session never to be restarted. If it paused because a session did not come back, look at that pane before turning anything else on.
 

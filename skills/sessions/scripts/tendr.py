@@ -30,6 +30,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from fork_session import rewrite
 from tendr_lib import archived, notice
 from tendr_lib.auto import cmd_auto
 from tendr_lib.base import (
@@ -50,7 +51,7 @@ from tendr_lib.base import (
     tmux_has,
     to_epoch,
 )
-from tendr_lib.jobs import background_running, inventory, phone_archive, show_inventory
+from tendr_lib.jobs import background_running, inventory, phone_archive, show_inventory, transcript_of
 from tendr_lib.process import launch_cmd
 from tendr_lib.restart import do_clear, do_restart, exit_session, outcome, reconnect_pane, self_worker
 from tendr_lib.sessions import (
@@ -385,7 +386,7 @@ def cmd_reconnect(a):
         sys.exit("give a session or --all")
     if not targets:
         print("no tmux or herdr session has a dropped Remote Control link")
-    relinked = False
+    new_address = False
     for d in targets:
         if kind_of(d) == "desktop":
             print(
@@ -416,13 +417,15 @@ def cmd_reconnect(a):
                 )
             )
             continue
+        path = transcript_of(d["sessionId"])
+        before = links_in(sh(["tail", "-c", "300000", path])) if path else set()
         st, info = reconnect_pane(d, fallback_restart=not a.no_restart)
         print(
             "- {}: {} {}".format(d.get("name"), st, info if st != "failed" or len(info) < 300 else info[-300:]),
             flush=True,
         )
-        relinked = relinked or st != "failed"
-    if relinked:
+        new_address = new_address or (st.startswith("connected") and not any(x in info for x in before))
+    if new_address:
         print(
             "note: a new link is a new address on the phone, and the phone does not show the earlier messages (the conversation itself is intact)"
         )
@@ -939,26 +942,41 @@ def app_records():
 def app_owner(sid, records):
     """Which desktop-app rows hold conversation `sid`. The app remembers, per row, the conversation it uses now
     (cliSessionId) and the ones it used before a /clear (priorCliSessionIds). Only a row that uses it now would
-    resume it when written to. Returns {"current": [titles], "earlier": [titles]}, or None if the app's records
-    cannot be read. Pure: tested. (2026-12-21: restore --force warned to archive a row that had moved on after
-    /clear; archiving it would have ended the live session using that row.)"""
+    resume it when written to, or when it is unarchived. Returns {"current": [titles], "earlier": [titles],
+    "archived": [titles of archived rows that use it now]}, or None if the app's records cannot be read. Pure:
+    tested. (2026-12-21: restore --force warned to archive a row that had moved on after /clear; archiving it would
+    have ended the live session using that row.)"""
     if records is None:
         return None
-    cur, old = [], []
+    cur, old, away = [], [], []
     for r in records:
-        if r.get("isArchived"):
-            continue
         title = r.get("title") or r.get("sessionId") or "?"
         if r.get("cliSessionId") == sid:
-            cur.append(title)
-        elif sid in (r.get("priorCliSessionIds") or []):
+            (away if r.get("isArchived") else cur).append(title)
+        elif sid in (r.get("priorCliSessionIds") or []) and not r.get("isArchived"):
             old.append(title)
-    return {"current": cur, "earlier": old}
+    return {"current": cur, "earlier": old, "archived": away}
 
 
 def app_holds(owner, desk):
     """True when an app row would resume this conversation; unknown records fall back to the transcript's hint."""
     return bool(owner["current"]) if owner is not None else desk
+
+
+def links_in(text):
+    """The phone addresses recorded in a transcript, as the session_... ids Claude Code shows."""
+    return {"session_" + x for x in re.findall(r'"bridgeSessionId": ?"(?:session|cse)_(\w+)"', text)}
+
+
+def drop_app_link(path, owner):
+    """Before a restore: forget the old phone address if an app row, archived or not, uses this conversation.
+
+    The app takes that address for its own row. It then hides the restored session from its list when the row is
+    archived, and unarchiving the row starts a second process on the same conversation. `/remote-control` reuses the
+    address in the transcript, so only removing it there gives a new one. Returns True when something was removed."""
+    if not owner or not (owner["current"] or owner["archived"]):
+        return False
+    return bool(rewrite(path, path))
 
 
 def restored_after(sid, target, shown, rc, desk, owner=None, prior=()):
@@ -975,6 +993,12 @@ def restored_after(sid, target, shown, rc, desk, owner=None, prior=()):
                 "  phone name: this conversation came back on its earlier link, whose name on the phone was set when "
                 "that link was made; if the phone still shows an old name, rename it there"
             )
+    if owner and owner["archived"]:
+        print(
+            "  note: the desktop app still has this conversation in its archive, in the row {}, so the phone link is a "
+            "new address (the phone shows no earlier messages there). Leave that row archived: unarchiving it starts "
+            "a second process on the same conversation.".format(", ".join(repr(t) for t in owner["archived"]))
+        )
     if app_holds(owner, desk):
         print(
             "  warning: the desktop app still {} this conversation. Sending to it there would start a second "
@@ -1000,7 +1024,9 @@ def cmd_restore(a):
     for f in glob.glob(os.path.join(PROJ_DIR, "*", "*.jsonl")):
         sid = os.path.basename(f)[:-6]
         mt = os.path.getmtime(f)
-        if mt < since or sid in running or "/subagents/" in f:
+        if sid in running or "/subagents/" in f:
+            continue
+        if not any(sid.startswith(r) for r in a.run) if a.run else mt < since:  # one named by id may be older
             continue
         folder = launch_dir(os.path.dirname(f), f)
         if folder and not os.path.isdir(folder):
@@ -1013,12 +1039,12 @@ def cmd_restore(a):
         )
         rc = '"bridgeSessionId"' in tail or "remote-control" in tail
         desk = '"entrypoint":"claude-desktop"' in tail
-        prior = set(re.findall(r'"bridgeSessionId":"(session_\w+)"', tail))
-        cands.append((mt, sid, name, folder, rc, desk, prior))
+        cands.append((mt, sid, name, folder, rc, desk, f))
     cands.sort(reverse=True)
     if not a.run:
         print("used in the last {:g} hours and not running now:".format(a.hours))
-        for mt, sid, name, folder, _rc, desk, _prior in cands:
+        for mt, sid, name, folder, _rc, desk, _path in cands:
+            owner = app_owner(sid, records)
             print(
                 "- {} | {} | {} | {}{}".format(
                     time.strftime("%m-%d %H:%M", time.localtime(mt)),
@@ -1026,7 +1052,9 @@ def cmd_restore(a):
                     (folder or "?").replace(HOME, "~"),
                     sid,
                     " | desktop app (wake it with a message instead)"
-                    if app_holds(app_owner(sid, records), desk)
+                    if app_holds(owner, desk)
+                    else " | archived in the desktop app (or unarchive it there; not both)"
+                    if owner and owner["archived"]
                     else " | was a desktop app conversation; the app row moved on after /clear"
                     if desk
                     else "",
@@ -1038,9 +1066,9 @@ def cmd_restore(a):
     for sid in a.run:
         c = next((x for x in cands if x[1].startswith(sid)), None)
         if not c:
-            print("{}: not a candidate".format(sid))
+            print("{}: not a candidate (it is running, or there is no such conversation)".format(sid))
             continue
-        _, full, name, folder, rc, desk, prior = c
+        _, full, name, folder, rc, desk, path = c
         owner = app_owner(full, records)
         if app_holds(owner, desk) and not a.force:
             print(
@@ -1054,6 +1082,8 @@ def cmd_restore(a):
         flags = ["--dangerously-skip-permissions"] if a.skip_permissions else []
         name = env_name(name, into) if prefix_on() else strip_env(name)
         if into == "herdr":
+            drop_app_link(path, owner)
+            prior = links_in(sh(["tail", "-c", "300000", path]))
             p, hit, st = start_in_herdr(
                 folder,
                 name or full[:8],
@@ -1101,6 +1131,8 @@ def cmd_restore(a):
                 )
             )
             continue
+        drop_app_link(path, owner)
+        prior = links_in(sh(["tail", "-c", "300000", path]))
         sh(
             [
                 "tmux",
@@ -1289,7 +1321,9 @@ def main():
         choices=("tmux", "herdr"),
         help="where to open it (default: herdr if this runs in herdr, else tmux, else herdr)",
     )
-    p.add_argument("--hours", type=float, default=48, help="how far back to look (default 48)")
+    p.add_argument(
+        "--hours", type=float, default=48, help="how far back the list looks (default 48); --run has no limit"
+    )
     p.add_argument("--run", nargs="+", metavar="ID", help="resume these session ids (or their first characters)")
     p.add_argument(
         "--skip-permissions",

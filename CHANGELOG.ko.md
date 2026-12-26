@@ -4,6 +4,28 @@
 
 0.9.21부터 한국어로도 적습니다. 그 전의 기록은 영어판에 있습니다.
 
+## [0.9.24] - 2026-12-26
+
+**앱에서 보관했던 세션을 `tendr restore`로 다시 켜면 이제 목록에 제대로 보입니다.**
+
+### 무엇이 문제였나
+
+앱에서 보관한 세션을 tmux나 herdr에서 다시 켜면 예전 휴대폰 주소를 그대로 썼습니다. 앱은 그 주소를 보관된 항목의 것으로 여겨서, 켜진 세션을 목록에 보여 주지 않고 링크를 열면 보관된 세션이라고 했습니다. 거기서 보관을 해제하면 같은 대화가 하나 더 켜졌습니다.
+
+### 어떻게 고쳤나
+
+- 이런 세션은 `tendr restore`가 휴대폰 주소를 새로 받아서 켭니다. 대화는 그대로 이어지고, 새 주소의 휴대폰 화면에는 이전 메시지가 보이지 않습니다.
+- 앱에 보관된 항목이 무엇인지도 알려 줍니다. 그 항목은 보관된 채로 두세요. 앱에서 쓰고 싶으면 `restore` 대신 앱에서 보관을 해제하면 됩니다.
+
+### 함께 고친 것
+
+- `tendr restore --run <id>`가 48시간보다 오래된 대화도 찾습니다.
+- `tendr reconnect`가 주소가 정말 바뀌었을 때만 새 주소라고 알려 줍니다.
+
+### 업데이트하는 방법
+
+`claude plugin marketplace update clauder` 다음에 `claude plugin update tendr@clauder`를 실행합니다.
+
 ## [0.9.23] - 2026-12-24
 
 **휴대폰에서 보관하면 세션이 저절로 꺼지게 할 수 있습니다.**
@@ -62,3 +84,15 @@ tendr에는 Claude에게 세션 다루는 법을 알려 주는 글(스킬)이 �
 ### 업데이트하는 방법
 
 터미널에서 `claude plugin marketplace update`, `claude plugin update tendr@clauder`를 차례로 실행합니다. 열려 있는 세션에서는 `/reload-plugins`를 칩니다. 휴대폰으로 쓰는 데스크톱 앱 세션에서는 `/reload-skills`를 칩니다.
+
+## 이전 판 (영어)
+
+- [0.9](changelog/0.9.md)
+- [0.8](changelog/0.8.md)
+- [0.7](changelog/0.7.md)
+- [0.6](changelog/0.6.md)
+- [0.5](changelog/0.5.md)
+- [0.4](changelog/0.4.md)
+- [0.3](changelog/0.3.md)
+- [0.2](changelog/0.2.md)
+- [0.1](changelog/0.1.md)

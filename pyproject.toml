@@ -12,4 +12,4 @@ ignore = ["UP031", "UP032"]  # str.format is kept: it reads the same on Python 3
 max-line-length = 150
 
 [tool.ruff.lint.isort]
-known-first-party = ["tendr_lib"]
+known-first-party = ["fork_session", "tendr_lib"]

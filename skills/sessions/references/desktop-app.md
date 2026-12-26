@@ -74,6 +74,7 @@ Same conversation, crons included:
 
 - A row with a struck-through laptop icon is a conversation started in a terminal whose process is gone. It points to the same transcript as the app session of the same id, so archive it, never delete it.
 - Archiving a session that still runs in a terminal drops its Remote Control link (code 4090) and does not end it: `tendr close --archived` does (`tendr stop` for a plain terminal).
+- The app keeps the phone address a row once had. If a tmux/herdr session runs on that address, the app shows the row in its place: archived, it is missing from the list, and its link opens as archived. `tendr restore` prevents this with a new address. To repair a session that already runs that way: stop the row's process if there is one (`tendr stop <pid>`), archive the row, `tendr close <s> --yes` (its crons and background work end: set them up again), then `tendr restore --run <id>`.
 - When `tendr restore` says a row used the conversation before a `/clear`, leave that row alone: archiving it would end the session using it now.
 - Was a transcript deleted? After the sidebar's Delete the app's log first says "Archived session", but `<id>.desktop-released.json` next to the transcript says `"reason": "delete"`.
 

@@ -323,6 +323,13 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 - **Decision:** `update`, `reconnect --all` and auto mode leave them out; `close --archived` ends them. tendr reads Claude Code's records in the transcript: the notice may have scrolled off the screen, and the session file still showed the dead link right after archiving. By default it does not close them by itself: the phone's list gives no sign that work is still going on.
 - **Decision (0.9.23):** `close --archived --auto 1` does. It is a launchd job of its own, every 5 minutes, because nothing on disk that `WatchPaths` could watch changes for an archived session alone. It judges with auto mode's checks, and any cron keeps a session open, since `/exit` would end it. A message from a person after the notice means the session is in use at the computer.
 
+### 46. One conversation, one place
+
+- **Symptom (2026-12-26, app and Claude Code 2.1.358):** a conversation archived in the desktop app was restored into tmux. It ran and had a link, but the app's list did not show it, and its link opened as archived. Unarchiving it there made the app start a second process on the same conversation.
+- **Cause:** `claude --resume` takes the phone address from the transcript's last `bridge-session` record, and `/remote-control` typed after a drop does the same. The app still ties that address to its own row. `restore` looked only at rows that were not archived.
+- **Decision:** `restore` removes the recorded address first when an app row, archived or not, uses the conversation now. The next start then gets a new one, which the app does not tie to the row (seen: `get_session` finds no row for it, and the list on claude.ai shows the session as connected). Other conversations keep their address.
+- `restore --run <id>` ignores `--hours`: an id names one conversation, so its age does not matter.
+
 ---
 
 ## Other things worth knowing

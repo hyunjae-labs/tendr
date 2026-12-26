@@ -48,7 +48,7 @@ def rewrite(src, dst, old=None, new=None):
     """Copy src to dst, replacing the session id and dropping bridgeSessionId. Returns how many were dropped."""
     n = 0
     tmp = dst + ".tmp"
-    with open(src, errors="replace") as f, open(tmp, "w") as g:
+    with open(src, errors="surrogateescape") as f, open(tmp, "w", errors="surrogateescape") as g:
         for line in f:
             if old:
                 line = line.replace(old, new)
@@ -61,6 +61,7 @@ def rewrite(src, dst, old=None, new=None):
                 except ValueError:
                     pass
             g.write(line)
+    shutil.copymode(src, tmp)  # a transcript is readable by its owner only
     os.replace(tmp, dst)
     return n
 
