@@ -1439,9 +1439,15 @@ class LostMessageHookTests(unittest.TestCase):
             text = self.run_main(self.LINE, self.at, settings=settings)
             self.assertIn("inbound accept", text)
             self.assertIn("Never run it", text)
+            self.assertIn("held because", text)
+            self.assertRegex(text, r"`CLAUDE_CONFIG_DIR=\S+ python3 \S+ inbound accept`")
         for value in ("accept", "hold", "refuse"):
             settings = json.dumps({"crossSessionInbound": value})
-            self.assertEqual(self.run_main(self.LINE, self.at, settings=settings), "")
+            text = self.run_main(self.LINE, self.at, settings=settings)
+            self.assertIn("was not run", text)
+            self.assertIn(value, text)
+            self.assertNotIn("inbound accept", text)
+            self.assertNotIn("held because", text)
         for quiet in ({"no": True}, {"settings": "{broken"}):
             text = self.run_main(self.LINE, self.at, **quiet)
             self.assertIn("was not run", text)
@@ -1449,8 +1455,14 @@ class LostMessageHookTests(unittest.TestCase):
 
     def test_other_modes_of_the_same_class_are_not_blamed(self):
         line = self.LINE.replace("effective=bypassPermissions", "effective=acceptEdits")
-        self.assertEqual(self.run_main(line, self.at, "auto"), "")
-        self.assertEqual(self.run_main(line, self.at, "default"), "")
+        for log, mode in ((line, "auto"), (line, "default"), (self.LINE.replace(self.SPAWN, ""), "auto")):
+            text = self.run_main(log, self.at, mode)
+            self.assertIn("was not run", text)
+            self.assertIn("cause is not known", text)
+            self.assertNotIn("inbound accept", text)
+        self.assertEqual(
+            self.run_main(self.LINE.replace("effective=bypassPermissions", "effective=plan"), self.at, "plan"), ""
+        )
         self.assertIn("inbound accept", self.run_main(line, self.at, "bypassPermissions"))
 
     def test_ignores_confirmed_deliveries(self):
@@ -1500,6 +1512,43 @@ class InboundSettingTests(unittest.TestCase):
         second = inbound.write_setting(self.path, None)[1]
         self.assertNotEqual(second, backup)
         self.assertEqual(json.loads(self.read()), json.loads(before))
+
+    def run_cmd(self, action, claudecode=""):
+        import contextlib
+        import io
+        from types import SimpleNamespace
+        from unittest import mock
+
+        d = os.path.dirname(self.path)
+        out = io.StringIO()
+        with mock.patch.object(inbound, "CLAUDE_DIR", d), mock.patch.object(
+            inbound, "STATE_DIR", os.path.join(d, "tendr")
+        ), mock.patch.dict(os.environ, {"CLAUDECODE": claudecode}), contextlib.redirect_stdout(out):
+            inbound.cmd_inbound(SimpleNamespace(action=action))
+        return out.getvalue()
+
+    def test_accept_refuses_inside_claude_code(self):
+        self.write("{}")
+        with self.assertRaises(SystemExit):
+            self.run_cmd("accept", claudecode="1")
+        self.assertEqual(self.read(), "{}")
+
+    def test_default_puts_back_what_accept_replaced(self):
+        for before in ({"a": 1}, {inbound.KEY: "hold", "a": 1}):
+            self.write(json.dumps(before))
+            self.run_cmd("accept")
+            self.run_cmd("accept")
+            self.run_cmd("keep")
+            self.assertEqual(json.loads(self.read())[inbound.KEY], "accept")
+            self.run_cmd("default")
+            self.assertEqual(json.loads(self.read()), before)
+            self.run_cmd("default")
+            self.assertEqual(json.loads(self.read()), before)
+
+    def test_status_shows_a_no(self):
+        self.assertNotIn("said no", self.run_cmd("status"))
+        self.run_cmd("keep")
+        self.assertIn("said no", self.run_cmd("status"))
 
     def test_missing_or_empty_file(self):
         self.assertEqual(inbound.write_setting(self.path, None), (False, None))

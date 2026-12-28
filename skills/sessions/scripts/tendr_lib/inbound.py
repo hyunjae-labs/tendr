@@ -86,32 +86,57 @@ def write_setting(path, value):
     return True, backup
 
 
-def declined(state_dir):
+def load_state(state_dir):
     state = load_json(os.path.join(state_dir, "inbound.json"), {})
-    return isinstance(state, dict) and bool(state.get("declined_at"))
+    return state if isinstance(state, dict) else {}
+
+
+def save_state(state_dir, **changes):
+    """Merge into tendr's own record; None removes an entry."""
+    state = dict(load_state(state_dir), **changes)
+    save_json(os.path.join(state_dir, "inbound.json"), {k: v for k, v in state.items() if v is not None})
+
+
+def declined(state_dir):
+    return bool(load_state(state_dir).get("declined_at"))
 
 
 def cmd_inbound(a):
     path = os.path.join(CLAUDE_DIR, "settings.json")
     if a.action == "keep":
-        save_json(os.path.join(STATE_DIR, "inbound.json"), {"declined_at": int(time.time())})
+        save_state(STATE_DIR, declined_at=int(time.time()))
         print("not offered again. Nothing was changed; `inbound accept` still works.")
         return
+    if a.action == "accept" and os.environ.get("CLAUDECODE"):
+        sys.exit(
+            "nothing was changed: this lifts a safeguard, so it does not run inside Claude Code. The user runs it in a "
+            "terminal window of their own, or picks it in a terminal session under /config, 'Messages from your other "
+            "sessions'."
+        )
     try:
+        before = read_settings(path).get(KEY)
         if a.action == "status":
-            value = read_settings(path).get(KEY)
-            print("{}: {} ({})".format(KEY, value or "not set", path))
-            if value is None:
+            print("{}: {} ({})".format(KEY, before or "not set", path))
+            if before is None:
                 print("a message between a session that bypasses permission prompts and one that does not is held")
                 print("`inbound accept` delivers it. What that lifts: {}.".format(LIFTS))
+                if declined(STATE_DIR):
+                    print("The user said no to this (`inbound keep`): do not offer it again.")
             return
-        value = "accept" if a.action == "accept" else None
+        if a.action == "accept":
+            value = "accept"
+        elif before == "accept":
+            value = load_state(STATE_DIR).get("previous")  # what `accept` replaced; None: it was not set
+        else:
+            value = before  # not what `accept` wrote, so there is nothing to undo
         changed, backup = write_setting(path, value)
+        if changed:
+            save_state(STATE_DIR, previous=before if a.action == "accept" else None)
     except (Unreadable, OSError) as e:
-        sys.exit("{} was left as it is: {}".format(path, e))
+        sys.exit("{} was not changed: {}".format(path, e))
     print("{}: {}{} ({})".format(KEY, value or "not set", "" if changed else ", as before", path))
     if backup:
         print("the file as it was: {}".format(backup))
-    if value:
+    if a.action == "accept":
         print("What this lifts: {}.".format(LIFTS))
         print("Undo: `inbound default`. A managed setting, or a stricter one in a project, still comes first.")

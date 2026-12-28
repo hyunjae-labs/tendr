@@ -335,8 +335,9 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 - **Symptom (2026-12-29, app, Claude Code 2.1.358):** a message from a `bypassPermissions` session to an `auto` one was held. Matching the modes by hand does not last: the app lowers a session opened over Remote Control again.
 - **Cause:** without a `crossSessionInbound` setting, Claude Code compares two classes, sessions that bypass permission prompts and all others ([documentation](https://code.claude.com/docs/en/cross-session-messaging)). `auto`, `acceptEdits` and `default` are one class.
 - **Verified:** with `"crossSessionInbound": "accept"` in the user settings, messages between two running desktop sessions (`auto` and `bypassPermissions`) arrived both ways, without a restart. For tmux, herdr, Linux and other machines there is only the documentation.
-- **Decision (0.9.25):** the setting lifts a safeguard, so no install, update, hook or Claude sets it. The hook explains the hold and has Claude ask once; the user runs `tendr inbound accept`. `inbound keep` records a no. With any value set, the hook is silent: then the modes did not decide.
-- `inbound accept` keeps a backup next to the settings file, writes through a symlink, and leaves a file it cannot parse alone. A project's or local setting can only be stricter, and managed settings come first.
+- **Decision (0.9.25):** the setting lifts a safeguard, so no install, update, hook or Claude sets it. The hook explains the hold and has Claude ask once; the user runs `tendr inbound accept`. `inbound keep` records a no, which `inbound` shows. `inbound accept` refuses inside Claude Code (`CLAUDECODE` is set there).
+- **Decision (0.9.26):** the hook names the cause and makes the offer only when both modes are known and in different classes and the setting has no value. Otherwise it still says the message was not run, without a cause: the log has only the mode a session started in, and only its last part is read. The offer mentions that a held message can still be delivered when the setting is turned on before it expires.
+- `inbound accept` keeps a backup next to the settings file, writes through a symlink, and leaves a file it cannot parse alone. `inbound default` puts back the value `accept` replaced. A project's or local setting can only be stricter, and managed settings come first.
 
 ---
 

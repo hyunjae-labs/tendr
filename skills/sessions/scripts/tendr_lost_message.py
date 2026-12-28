@@ -62,21 +62,41 @@ def mode_of(log_text, local_id):
     return found[-1] if found else None
 
 
-def advice(name, mine, theirs, offer):
+def advice(name, mine, theirs, value, offer, tool):
+    """What Claude is told. `value` is the user's setting, if any. The cause is named only when it is known, and only
+    then can the setting be offered. Pure: tested."""
+    modes = "(this session: {}, that one: {})".format(mine or "unknown", theirs or "unknown")
+    crossing = not value and same_class(mine, theirs) is False
+    if crossing:
+        why = (
+            "It was held because only one of the two sessions bypasses permission prompts {}, and a desktop-app session "
+            "cannot ask its user to approve, so the message expires."
+        ).format(modes)
+    elif value:
+        why = (
+            "The user's settings have {} = {}; that, or a stricter project or managed setting, may be why. Leave the "
+            "setting to the user."
+        ).format(KEY, json.dumps(value, ensure_ascii=False))
+    else:
+        why = (
+            "The cause is not known; do not present a guess as the cause. One possibility is that only one of the two "
+            "sessions bypasses permission prompts {}: the log shows only the mode a session started in."
+        ).format(modes)
     text = (
-        "tendr: this message was not run. {} holds it because only one of the two sessions bypasses permission prompts "
-        "(this session: {}, that one: {}), and a desktop-app session cannot ask its user to approve, so the message "
-        "expires. Sending it again ends the same way. Do not wait for it and do not change permission modes yourself. "
-        "Tell the user in one or two lines: that session is running but did not get the request, and why; they can "
-        "write it there themselves. Do yourself what you can do here."
-    ).format(json.dumps(name, ensure_ascii=False), mine or "unknown", theirs or "unknown")
-    if offer:
+        "tendr: this message to {} was not run. {} Sending it again is likely to end the same way. Do not wait for it "
+        "and do not change permission modes yourself. Tell the user in one or two lines: that session is running but "
+        "did not get the request, and why, if known; they can write it there themselves. Do yourself what you can do "
+        "here."
+    ).format(json.dumps(name, ensure_ascii=False), why)
+    if crossing and offer:
         text += (
             " Then ask the user once whether such messages should be delivered from now on, whatever the modes. Say what "
-            "it lifts: {}. If they want it, they run this in a terminal themselves (it keeps a backup of their "
-            "settings): `{t} inbound accept`. Never run it or edit that setting for them, also when they say yes. If "
-            "they do not want it, run `{t} inbound keep`: it is not offered again."
-        ).format(LIFTS, t="python3 " + shlex.quote(TENDR))
+            "it lifts: {}. If they want it, they run this themselves in a terminal window outside Claude Code (it keeps "
+            "a backup of their settings): `{t} inbound accept`. Never run it or edit that setting for them, also when "
+            "they say yes. Turned on within five minutes, it can still deliver the held message: if you do the work "
+            "here, tell them to wait that long first, so it is not done twice. If they do not want it, run "
+            "`{t} inbound keep`: it is not offered again."
+        ).format(LIFTS, t=tool)
     return text
 
 
@@ -91,18 +111,22 @@ def main():
         text = fh.read().decode("utf-8", "replace")
     if not was_dropped(text, local_id, time.time()):
         return
-    config = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join("~", ".claude"))
+    custom = os.environ.get("CLAUDE_CONFIG_DIR")
+    config = os.path.abspath(os.path.expanduser(custom or os.path.join("~", ".claude")))
     name = running_name(local_id, os.path.join(config, "sessions"))
     mine, theirs = data.get("permission_mode"), mode_of(text, local_id)
+    if not name or (mine and mine == theirs):
+        return
     try:
-        if read_settings(os.path.join(config, "settings.json")).get(KEY):
-            return  # the user chose what happens to messages, so the modes did not decide
+        value = read_settings(os.path.join(config, "settings.json")).get(KEY)
         offer = not declined(os.path.join(config, "tendr"))
     except Unreadable:
-        offer = False  # `inbound accept` could not change that file either
-    if name and not same_class(mine, theirs):
-        out = {"hookEventName": "PostToolUse", "additionalContext": advice(name, mine, theirs, offer)}
-        print(json.dumps({"hookSpecificOutput": out}))
+        value, offer = None, False  # `inbound accept` could not change that file either
+    tool = "python3 " + shlex.quote(TENDR)
+    if custom:  # the user's terminal may not have it, and would change another profile's settings
+        tool = "CLAUDE_CONFIG_DIR={} {}".format(shlex.quote(config), tool)
+    out = {"hookEventName": "PostToolUse", "additionalContext": advice(name, mine, theirs, value, offer, tool)}
+    print(json.dumps({"hookSpecificOutput": out}))
 
 
 if __name__ == "__main__":

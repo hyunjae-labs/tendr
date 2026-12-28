@@ -175,7 +175,7 @@ A session is named by its name, tmux session name, pid or the start of its sessi
 | Command | What it does |
 |---|---|
 | `inbound` | Claude Code holds a message when only one of the two sessions bypasses permission prompts, and in the desktop app it expires after 5 minutes. This shows whether that applies to you |
-| `inbound accept` | delivers such messages from now on (`crossSessionInbound` in your user settings, with a backup). tendr never sets this by itself: it lifts a safeguard, since a session that asks before it acts can then give work to one that does not ask. Checked between desktop-app sessions on macOS |
+| `inbound accept` | for you to run in your own terminal, refused inside Claude Code: delivers such messages from now on (`crossSessionInbound` in your user settings, with a backup). tendr never sets this by itself: it lifts a safeguard, since a session that asks before it acts can then give work to one that does not ask. Checked between desktop-app sessions on macOS |
 | `inbound default` · `keep` | `default` undoes it. `keep` changes nothing and stops Claude from offering it |
 
 `tendr shim` puts a `tendr` command in `~/.local/bin` that always runs the newest installed version. State and logs are kept in `~/.claude/tendr/`.

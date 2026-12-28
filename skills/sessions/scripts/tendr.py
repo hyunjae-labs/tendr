@@ -1295,7 +1295,7 @@ def main():
         nargs="?",
         default="status",
         choices=["status", "accept", "default", "keep"],
-        help="accept: deliver them, in your user settings (for you to run, not Claude). default: undo. keep: change "
+        help="accept: deliver them, in your user settings (for you to run, not Claude). default: undo accept. keep: change "
         "nothing and do not offer it again. Default: status",
     )
     p = sp.add_parser("close", help="close a tmux or herdr session with /exit (its crons end too)")

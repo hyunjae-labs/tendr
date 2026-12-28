@@ -7,6 +7,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.26] - 2026-12-29
+
+**The notice about a held message names a cause only when it is known, and `tendr inbound` is stricter.**
+
+- When a session's mode is unknown or may have changed, or you set `crossSessionInbound` yourself, Claude still tells you the message was not run, without a guessed cause or an offer.
+- `tendr inbound accept` refuses to run inside Claude Code, so only you can turn it on, in your own terminal.
+- `tendr inbound default` puts back the value you had before `accept`, such as `hold`. 0.9.25 removed it: if you used both there, check the setting.
+- With `CLAUDE_CONFIG_DIR` set, the command Claude shows you changes that profile's settings.
+- After `tendr inbound keep`, `tendr inbound` shows that you declined, so Claude does not offer it again.
+- The offer says that a message held in the last 5 minutes can still be delivered once you accept.
+
+Update: `claude plugin marketplace update clauder`, then `claude plugin update tendr@clauder`.
+
 ## [0.9.25] - 2026-12-29
 
 **When a message between two sessions is held, tendr now says why and how you can have it delivered.**

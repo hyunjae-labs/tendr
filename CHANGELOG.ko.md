@@ -4,6 +4,19 @@
 
 0.9.21부터 한국어로도 적습니다. 그 전의 기록은 영어판에 있습니다.
 
+## [0.9.26] - 2026-12-29
+
+**메시지가 보류된 까닭은 확실할 때만 말하고, `tendr inbound`가 더 엄격해졌습니다.**
+
+- 세션의 모드를 알 수 없거나 바뀌었을 수 있을 때, 또는 `crossSessionInbound`를 직접 정해 두었을 때는 메시지가 실행되지 않았다는 것만 알립니다. 까닭을 짐작하거나 설정을 권하지 않습니다.
+- `tendr inbound accept`는 Claude Code 안에서는 실행되지 않습니다. 사용자가 터미널에서 직접 켜야 합니다.
+- `tendr inbound default`는 `accept` 전에 쓰던 값(예: `hold`)을 되돌려 놓습니다. 0.9.25는 그 값을 지웠으니, 0.9.25에서 둘 다 실행했다면 설정을 확인하세요.
+- `CLAUDE_CONFIG_DIR`을 쓰면 Claude가 보여 주는 명령도 그 프로필의 설정을 바꿉니다.
+- `tendr inbound keep`을 실행했으면 `tendr inbound`에 거절했다고 나와서, Claude가 다시 권하지 않습니다.
+- 켜기 전 5분 안에 보류된 메시지는 켠 뒤에 전달될 수 있다는 것도 함께 알립니다.
+
+업데이트: `claude plugin marketplace update clauder` 다음에 `claude plugin update tendr@clauder`를 실행합니다.
+
 ## [0.9.25] - 2026-12-29
 
 **세션끼리 보낸 메시지가 보류되면 이제 까닭과 푸는 방법을 알려 줍니다.**
