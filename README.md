@@ -170,6 +170,14 @@ A session is named by its name, tmux session name, pid or the start of its sessi
 |---|---|
 | `stop <s> --yes` | ends the process when it is idle and has no background work; a desktop session comes back with the same conversation on its next message. `stop self --yes`: a desktop session ends itself after the current answer |
 
+**Messages between sessions**
+
+| Command | What it does |
+|---|---|
+| `inbound` | Claude Code holds a message when only one of the two sessions bypasses permission prompts, and in the desktop app it expires after 5 minutes. This shows whether that applies to you |
+| `inbound accept` | delivers such messages from now on (`crossSessionInbound` in your user settings, with a backup). tendr never sets this by itself: it lifts a safeguard, since a session that asks before it acts can then give work to one that does not ask. Checked between desktop-app sessions on macOS |
+| `inbound default` · `keep` | `default` undoes it. `keep` changes nothing and stops Claude from offering it |
+
 `tendr shim` puts a `tendr` command in `~/.local/bin` that always runs the newest installed version. State and logs are kept in `~/.claude/tendr/`.
 
 ---
@@ -310,7 +318,8 @@ skills/sessions/scripts/claude-clean     starts claude without the desktop app's
 skills/sessions/scripts/fork_session.py  fallback for forking another desktop-app session
 hooks/hooks.json                    the update-notice hook (UserPromptSubmit) and the hook that turns the app's
                                     Remote Control refusal of another folder into the `new` command (start_session), and the
-                                    one that notices when a desktop-app session held a message and will not run it
+                                    one that notices when a desktop-app session held a message and will not run it, and says how
+                                    the user can have such messages delivered (`tendr inbound accept`)
 tests/                              unit tests
 tests/e2e/run_e2e.py                real-session test
 evals/                              what Claude does with the guide, one folder per situation

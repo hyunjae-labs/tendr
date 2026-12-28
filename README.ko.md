@@ -172,6 +172,14 @@ tendr이 여는 세션은 이름 앞에 어디서 도는지 붙습니다. 휴대
 |---|---|
 | `stop <s> --yes` | 쉬고 뒤 작업이 없을 때 프로세스를 끔. 데스크톱 세션은 메시지를 보내면 같은 대화로 다시 켜짐. `stop self --yes`: 데스크톱 세션이 지금 답 뒤에 스스로 끝남 |
 
+**세션끼리 주고받는 메시지**
+
+| 명령 | 하는 일 |
+|---|---|
+| `inbound` | 두 세션 중 하나만 권한 확인을 건너뛰면(bypass) Claude Code가 메시지를 보류하고, 데스크톱 앱에서는 5분 뒤 사라집니다. 지금 그런 상태인지 보여 줍니다 |
+| `inbound accept` | 앞으로는 이런 메시지도 바로 전달합니다(사용자 설정의 `crossSessionInbound`, 원래 파일은 백업). 안전장치를 하나 푸는 일이라 tendr이 알아서 켜지 않습니다. 켜면 권한을 묻는 세션이 묻지 않는 세션에 바로 일을 시킬 수 있습니다. macOS의 데스크톱 앱 세션끼리 확인했습니다 |
+| `inbound default` · `keep` | `default`는 원래대로 되돌립니다. `keep`은 아무것도 바꾸지 않고, Claude가 다시 권하지 않게 합니다 |
+
 `tendr shim`은 `~/.local/bin`에 늘 최신 설치본을 부르는 `tendr` 명령을 만듭니다. 상태 파일과 기록은 `~/.claude/tendr/`에 남습니다.
 
 ---
@@ -310,7 +318,8 @@ skills/sessions/scripts/tendr_lib/  base → process → terminal → sessions �
 skills/sessions/scripts/tendr_notice.py  업데이트 알림 훅이 부르는 진입 파일
 hooks/hooks.json                    업데이트 알림 훅(UserPromptSubmit), 앱이 원격 중 다른 폴더를 거절하면
                                     `new` 명령을 알려 주는 훅(start_session), 권한 모드가 달라
-                                    앱 세션이 메시지를 실행하지 않았을 때 알려 주는 훅
+                                    앱 세션이 메시지를 실행하지 않았을 때 까닭과
+                                    푸는 방법(`tendr inbound accept`)을 알려 주는 훅
 skills/sessions/scripts/claude-clean 데스크톱 앱 설정 값을 걷어 내고 claude를 띄우는 작은 스크립트
 skills/sessions/scripts/fork_session.py  다른 데스크톱 앱 세션을 포크할 때 쓰는 예비 수단
 tests/                              단위 시험

@@ -51,6 +51,7 @@ from tendr_lib.base import (
     tmux_has,
     to_epoch,
 )
+from tendr_lib.inbound import cmd_inbound
 from tendr_lib.jobs import background_running, inventory, phone_archive, show_inventory, transcript_of
 from tendr_lib.process import launch_cmd
 from tendr_lib.restart import do_clear, do_restart, exit_session, outcome, reconnect_pane, self_worker
@@ -1285,6 +1286,18 @@ def main():
     p.add_argument("t0")
     p = sp.add_parser("shim", help="put a `tendr` command on PATH that always runs the newest installed tendr")
     p.add_argument("--dir", default="~/.local/bin", help="where to write it (default ~/.local/bin)")
+    p = sp.add_parser(
+        "inbound",
+        help="messages between a session that bypasses permission prompts and one that does not: held, or not",
+    )
+    p.add_argument(
+        "action",
+        nargs="?",
+        default="status",
+        choices=["status", "accept", "default", "keep"],
+        help="accept: deliver them, in your user settings (for you to run, not Claude). default: undo. keep: change "
+        "nothing and do not offer it again. Default: status",
+    )
     p = sp.add_parser("close", help="close a tmux or herdr session with /exit (its crons end too)")
     p.add_argument("session", nargs="?")
     p.add_argument(
@@ -1398,6 +1411,7 @@ def run(a):
         "stop": cmd_stop,
         "restore": cmd_restore,
         "notice": cmd_notice,
+        "inbound": cmd_inbound,
         "shim": cmd_shim,
         "_stop_worker": cmd_stop_worker,
         "auto": cmd_auto,

@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "skills", "sessions", "scripts"))
 import tendr  # noqa: E402
 
-from tendr_lib import archived, auto, base, jobs, notice, process, restart, sessions, terminal  # noqa: E402
+from tendr_lib import archived, auto, base, inbound, jobs, notice, process, restart, sessions, terminal  # noqa: E402
 
 
 class _All:
@@ -1397,7 +1397,7 @@ class LostMessageHookTests(unittest.TestCase):
         spec.loader.exec_module(cls.h)
         cls.at = time.mktime(time.strptime("2026-01-02 10:00:38", "%Y-%m-%d %H:%M:%S"))
 
-    def run_main(self, log, now, mode="auto"):
+    def run_main(self, log, now, mode="auto", settings=None, no=False):
         import contextlib
         import io
         import tempfile
@@ -1409,6 +1409,11 @@ class LostMessageHookTests(unittest.TestCase):
                 json.dump({"hostSessionId": self.ID, "name": "(app) 결제 API"}, fh)
             with open(os.path.join(d, "main.log"), "w") as fh:
                 fh.write(log)
+            if settings is not None:
+                with open(os.path.join(d, "settings.json"), "w") as fh:
+                    fh.write(settings)
+            if no:
+                base.save_json(os.path.join(d, "tendr", "inbound.json"), {"declined_at": 1})
             out = io.StringIO()
             stdin = io.StringIO(json.dumps({"permission_mode": mode, "tool_response": {"message": self.RESULT}}))
             with mock.patch.object(self.h, "LOG", os.path.join(d, "main.log")), mock.patch.dict(
@@ -1429,9 +1434,98 @@ class LostMessageHookTests(unittest.TestCase):
         self.assertEqual(self.run_main(self.LINE, self.at + 600), "")
         self.assertEqual(self.run_main(self.LINE.replace(self.ID, "local_other"), self.at), "")
 
+    def test_offers_the_setting_until_it_is_set_or_declined(self):
+        for settings in (None, "", '{"model": "x"}'):
+            text = self.run_main(self.LINE, self.at, settings=settings)
+            self.assertIn("inbound accept", text)
+            self.assertIn("Never run it", text)
+        for value in ("accept", "hold", "refuse"):
+            settings = json.dumps({"crossSessionInbound": value})
+            self.assertEqual(self.run_main(self.LINE, self.at, settings=settings), "")
+        for quiet in ({"no": True}, {"settings": "{broken"}):
+            text = self.run_main(self.LINE, self.at, **quiet)
+            self.assertIn("was not run", text)
+            self.assertNotIn("inbound accept", text)
+
+    def test_other_modes_of_the_same_class_are_not_blamed(self):
+        line = self.LINE.replace("effective=bypassPermissions", "effective=acceptEdits")
+        self.assertEqual(self.run_main(line, self.at, "auto"), "")
+        self.assertEqual(self.run_main(line, self.at, "default"), "")
+        self.assertIn("inbound accept", self.run_main(line, self.at, "bypassPermissions"))
+
     def test_ignores_confirmed_deliveries(self):
         self.assertIsNone(self.h.unconfirmed_target("Message delivered to session " + self.ID))
         self.assertEqual(self.h.unconfirmed_target(self.RESULT), self.ID)
+
+
+class InboundSettingTests(unittest.TestCase):
+    """0.9.25: `inbound accept` changes one entry of the user's settings and nothing else."""
+
+    def setUp(self):
+        import tempfile
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = os.path.join(tmp.name, "settings.json")
+
+    def write(self, text, path=None):
+        with open(path or self.path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def read(self, path=None):
+        with open(path or self.path, encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_same_class(self):
+        self.assertTrue(inbound.same_class("auto", "acceptEdits"))
+        self.assertTrue(inbound.same_class("bypassPermissions", "bypassPermissions"))
+        self.assertFalse(inbound.same_class("default", "bypassPermissions"))
+        self.assertIsNone(inbound.same_class("auto", None))
+        self.assertIsNone(inbound.same_class("plan", "auto"))
+
+    def test_keeps_the_other_entries_their_order_and_a_backup(self):
+        before = '{"z": "한글", "a": {"b": [1, 2.0]}}'
+        self.write(before)
+        os.chmod(self.path, 0o600)
+        changed, backup = inbound.write_setting(self.path, "accept")
+        self.assertTrue(changed)
+        self.assertEqual(self.read(backup), before)
+        after = json.loads(self.read())
+        self.assertEqual(list(after), ["z", "a", inbound.KEY])
+        self.assertEqual(after.pop(inbound.KEY), "accept")
+        self.assertEqual(after, json.loads(before))
+        if os.name != "nt":
+            self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+        self.assertEqual(inbound.write_setting(self.path, "accept"), (False, None))
+        second = inbound.write_setting(self.path, None)[1]
+        self.assertNotEqual(second, backup)
+        self.assertEqual(json.loads(self.read()), json.loads(before))
+
+    def test_missing_or_empty_file(self):
+        self.assertEqual(inbound.write_setting(self.path, None), (False, None))
+        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(inbound.write_setting(self.path, "accept"), (True, None))
+        self.assertEqual(json.loads(self.read()), {inbound.KEY: "accept"})
+        self.write("")
+        inbound.write_setting(self.path, "accept")
+        self.assertEqual(json.loads(self.read()), {inbound.KEY: "accept"})
+
+    @unittest.skipIf(os.name == "nt", "symlinks need extra rights on Windows")
+    def test_symlink_stays_one(self):
+        real = self.path + ".real"
+        self.write('{"a": 1}', real)
+        os.symlink(real, self.path)
+        inbound.write_setting(self.path, "accept")
+        self.assertTrue(os.path.islink(self.path))
+        self.assertEqual(json.loads(self.read(real)), {"a": 1, inbound.KEY: "accept"})
+
+    def test_a_file_it_cannot_parse_is_left_alone(self):
+        for text in ('{"a": 1, // note\n}', "[1]"):
+            self.write(text)
+            with self.assertRaises(inbound.Unreadable):
+                inbound.write_setting(self.path, "accept")
+            self.assertEqual(self.read(), text)
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["settings.json"])
 
 
 class RcLinkedTests(unittest.TestCase):

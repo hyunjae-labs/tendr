@@ -1,0 +1,117 @@
+"""Claude Code's `crossSessionInbound` user setting: what a session does with a message from another session.
+
+Unset, Claude Code sorts sessions into two classes, those that bypass permission prompts and all others, and holds a
+message that crosses between them. `accept` delivers it. That lifts a safeguard, so nothing in tendr sets it by itself:
+the user runs `tendr inbound accept`.
+"""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+
+from .base import CLAUDE_DIR, STATE_DIR, load_json, save_json
+
+KEY = "crossSessionInbound"
+LIFTS = (
+    "a session that asks before it acts and one that bypasses permission prompts can then give each other work without "
+    "you approving the message first, and two sessions that keep answering each other use up your limits"
+)
+
+
+class Unreadable(Exception):
+    pass
+
+
+def same_class(a, b):
+    """True when a message between these permission modes is not held: both bypass prompts, or neither does. None when
+    a mode is unknown, or is plan, which counts as either. Pure: tested."""
+    if not a or not b or "plan" in (a, b):
+        return None
+    return (a == "bypassPermissions") == (b == "bypassPermissions")
+
+
+def read_settings(path):
+    """The settings as a dict; {} when the file is missing or empty. Raises Unreadable for anything else."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            text = fh.read()
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise Unreadable(str(e)) from None
+    if not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        raise Unreadable("not valid JSON: {}".format(e)) from None
+    if not isinstance(data, dict):
+        raise Unreadable("not a JSON object")
+    return data
+
+
+def write_setting(path, value):
+    """Set the key, or remove it (None). Every other entry, the file's permissions and a symlink stay as they are.
+    Returns (changed, backup path or None)."""
+    data = read_settings(path)
+    if data.get(KEY) == value:
+        return False, None
+    if value is None:
+        del data[KEY]
+    else:
+        data[KEY] = value
+    real = os.path.realpath(path)  # write through a symlink instead of replacing it
+    os.makedirs(os.path.dirname(real), exist_ok=True)
+    backup = None
+    if os.path.exists(real):
+        stem = "{}.tendr-{}".format(path, time.strftime("%Y%m%d-%H%M%S"))
+        backup, n = stem + ".bak", 1
+        while os.path.lexists(backup):
+            backup, n = "{}-{}.bak".format(stem, n), n + 1
+        shutil.copy2(real, backup)
+    fd, tmp = tempfile.mkstemp(prefix=".settings.", dir=os.path.dirname(real))  # mode 0600
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+        if backup:
+            shutil.copymode(real, tmp)
+        os.replace(tmp, real)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return True, backup
+
+
+def declined(state_dir):
+    state = load_json(os.path.join(state_dir, "inbound.json"), {})
+    return isinstance(state, dict) and bool(state.get("declined_at"))
+
+
+def cmd_inbound(a):
+    path = os.path.join(CLAUDE_DIR, "settings.json")
+    if a.action == "keep":
+        save_json(os.path.join(STATE_DIR, "inbound.json"), {"declined_at": int(time.time())})
+        print("not offered again. Nothing was changed; `inbound accept` still works.")
+        return
+    try:
+        if a.action == "status":
+            value = read_settings(path).get(KEY)
+            print("{}: {} ({})".format(KEY, value or "not set", path))
+            if value is None:
+                print("a message between a session that bypasses permission prompts and one that does not is held")
+                print("`inbound accept` delivers it. What that lifts: {}.".format(LIFTS))
+            return
+        value = "accept" if a.action == "accept" else None
+        changed, backup = write_setting(path, value)
+    except (Unreadable, OSError) as e:
+        sys.exit("{} was left as it is: {}".format(path, e))
+    print("{}: {}{} ({})".format(KEY, value or "not set", "" if changed else ", as before", path))
+    if backup:
+        print("the file as it was: {}".format(backup))
+    if value:
+        print("What this lifts: {}.".format(LIFTS))
+        print("Undo: `inbound default`. A managed setting, or a stricter one in a project, still comes first.")

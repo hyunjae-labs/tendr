@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lost message hook: says when a desktop-app session held a message (another permission mode) and will not run it.
+# Lost message hook: says when a desktop-app session held a message (only one of the two bypasses permission prompts) and will not run it.
 input=$(cat)
 script="$(dirname "$0")/../skills/sessions/scripts/tendr_lost_message.py"
 for py in python3 python py; do

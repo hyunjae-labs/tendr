@@ -41,7 +41,7 @@ Each desktop session is a `claude` process started by Claude.app, with the app i
 
 `send_message` starts it again: same conversation, current version, same Remote Control link. This works only for a process ended by SIGTERM (`tendr stop`), not for one the user stopped.
 
-**Both sessions must be in the same permission mode.** Otherwise the message is held, a desktop session cannot ask its user to approve, and it expires after five minutes: the session runs but says nothing. Sending again does not help, and do not change modes yourself: tell the user to write to that session directly or to set both to the same mode.
+**Both sessions must bypass permission prompts, or neither** (`auto`, `acceptEdits` and `default` reach each other), unless the user set `crossSessionInbound` to `accept`. Otherwise the message is held, a desktop session cannot ask its user to approve, and it expires after five minutes: the session runs but says nothing. Sending again does not help, and do not change modes yourself: tell the user to write to that session directly, or offer once what SKILL.md says about `tendr inbound accept`, which the user runs.
 
 Whether a stopped session's crons catch up when it wakes was not tested.
 

@@ -7,6 +7,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.25] - 2026-12-29
+
+**When a message between two sessions is held, tendr now says why and how you can have it delivered.**
+
+### What was wrong
+
+Claude Code holds a message when only one of the two sessions bypasses permission prompts. A desktop-app session cannot ask for approval, so the message expired after 5 minutes. tendr advised setting both sessions to the same mode, which does not last: a session opened from the phone gets a lower mode again.
+
+### How it is fixed
+
+- Claude explains the hold and asks once whether such messages should be delivered from now on. If you want that, run `tendr inbound accept`. It sets `crossSessionInbound` in your user settings and keeps a backup.
+- tendr never turns this on by itself, because it lifts a safeguard: a session that asks before it acts can then give work to one that does not ask. `tendr inbound default` undoes it, `tendr inbound keep` stops the offer.
+- Checked between desktop-app sessions on macOS. For tmux, herdr and Linux, Claude Code's documentation says the same.
+
+### Also fixed
+
+- The notice no longer blames the permission mode for sessions in `auto`, `acceptEdits` or `default`, which do reach each other.
+
+### How to update
+
+`claude plugin marketplace update clauder`, then `claude plugin update tendr@clauder`.
+
 ## [0.9.24] - 2026-12-26
 
 **A session you archived in the desktop app shows up in the list again after `tendr restore`.**
