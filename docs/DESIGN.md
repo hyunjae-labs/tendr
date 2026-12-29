@@ -58,7 +58,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 
 - **Symptom:** a restart started while the session was still working.
 - **Cause:** between two turns of one task the session file briefly says `idle`.
-- **Decision:** idle must hold for 6 seconds in a row, both in `~/.claude/sessions/<pid>.json` and on the status line. `shell` (idle, with a background shell running) counts as idle for reading, but background work still blocks a restart (note 2).
+- **Decision:** idle must hold for 6 seconds in a row, both in `~/.claude/sessions/<pid>.json` and on the status line. `shell` (idle, with a background shell running) counts as idle for reading, but background work still blocks a restart (note 2). `--wait` limits how long tendr waits for idle to begin; a steady stretch that has begun is watched to its end.
 - **Verified:** 2026-11-28.
 
 ### 8. The first Enter may only close the autocomplete list
@@ -180,7 +180,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 ### 22. A dead link can still look connected
 
 - **Symptom:** a session's file still carried a `bridgeSessionId` minutes after its screen said `Remote Control disconnected — Trusted devices now required`; a list built only from the file called it connected.
-- **Decision:** `status` also reads the pane for the disconnect line and names sessions whose link dropped, marking trusted-device drops. `reconnect` waits for the file to show a *new* link before it reports success.
+- **Decision:** `status` also reads the pane for the disconnect line and names sessions whose link dropped, marking trusted-device drops. `reconnect` waits for the file to show a *new* link before it reports success. A link can also come back under the address it had (note 46); that counts only when the screen's last word is that Remote Control is active.
 - **Verified:** 2026-12-20, one session that a file-only check reported as connected; `reconnect --all` gave it a new link.
 
 ### 23. A tmux name is also a prefix
@@ -217,7 +217,7 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 ### 28. What "safe to restart" means when nobody is watching
 
 - **Model:** the desktop app's own idle install (field note 17): it waits for no turn, no terminal command, no recent input in a visible window, no Remote Control client.
-- **Decision:** judged per session instead of "all idle", so one busy session does not block the rest. "Recent input" becomes: last used (turn end, or any write to the transcript, which a phone message also causes) at least 15 minutes ago, and no tmux client on its window or session active in that time. Also waited out: background work, a pending `/loop` wakeup, a cron due within 15 minutes or fired within the last hour (note 4), unsent text, no visible input box, copy/tree mode. Right before the signal, the session file's `statusUpdatedAt` must still be the one the pass saw, so a message that arrived during the pass cancels the restart.
+- **Decision:** judged per session instead of "all idle", so one busy session does not block the rest. "Recent input" becomes: last used (turn end, or any write to the transcript, which a phone message also causes) at least 15 minutes ago, and no tmux client on its window or session active in that time. Also waited out: background work, a pending `/loop` wakeup, a cron due within 15 minutes or fired within the last hour (note 4; at most a sixth of its interval ahead and half of it back, or a session with an hourly cron would never be updated), unsent text, no visible input box, copy/tree mode. Right before the signal, the session file's `statusUpdatedAt` must still be the one the pass saw, so a message that arrived during the pass cancels the restart.
 - **Verified:** unit tests for every reason; live with launchd, 2026-12-20.
 
 ### 29. Unattended means it must not make things worse
@@ -263,17 +263,17 @@ Format: **Symptom** / **Cause** / **Decision** / **Verified**.
 
 - **Symptom:** a session tendr opened in herdr wrote `entrypoint: claude-desktop`, so `restore` refused it as a desktop conversation.
 - **Cause:** the herdr server had been started from a desktop-app session and kept about 40 of its variables, among them `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, `CLAUDE_CODE_DISABLE_CRON`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_HOST_SESSION_ID`. Every pane inherits them.
-- **Decision:** every launch line goes through `scripts/claude-clean`, which, only when `CLAUDE_CODE_ENTRYPOINT=claude-desktop` or `CLAUDE_CODE_HOST_SESSION_ID` is set, unsets `CLAUDE*` (keeping `CLAUDE_CONFIG_DIR`), `ANTHROPIC_BASE_URL`, `AI_AGENT`, the two MCP connection variables and `__CFBundleIdentifier`, then execs claude. A plain shell is left alone.
+- **Decision:** every launch line goes through `scripts/claude-clean`, which, only when `CLAUDE_CODE_ENTRYPOINT=claude-desktop` or `CLAUDE_CODE_HOST_SESSION_ID` is set, unsets `CLAUDE*` (keeping `CLAUDE_CONFIG_DIR`), `ANTHROPIC_BASE_URL`, `AI_AGENT`, the two MCP connection variables and `__CFBundleIdentifier`, then execs claude. A plain shell is left alone. The other way round, a server that already runs does not have the caller's `CLAUDE_CONFIG_DIR`, so the launch line and the self-restart worker set it when tendr has it.
 - **Verified:** 2026-12-21: the new herdr session wrote `entrypoint: cli` and its process had none of those variables.
 
 ### 36. Environment prefix on names
 
-- **Decision (2026-12-21):** a session tendr opens starts its name with where it runs, `(tmux) ` / `(herdr) ` (`(app) ` for the desktop app, named by the skill's procedure), so the phone's session list tells them apart. 0.3.0 put it at the end (`-tmux`); it moved to the front the same day because the phone cuts long names off. `env_name` replaces an old prefix or 0.3.0 suffix instead of adding a second one.
+- **Decision (2026-12-21):** a session tendr opens starts its name with where it runs, `(tmux) ` / `(herdr) ` (`(app) ` for the desktop app, named by the skill's procedure), so the phone's session list tells them apart. 0.3.0 put it at the end (`-tmux`); it moved to the front the same day because the phone cuts long names off. `env_name` replaces an old prefix instead of adding a second one. It does not remove a 0.3.0 suffix: nothing tells one from a real name such as `mobile-app`, which was being cut.
 
 ### 37. Auto mode runs on an update, not on a timer
 
 - **Problem:** a pass every 10 minutes is cheap (about 2 s, 0.1 s of CPU, no model call) but runs all day for an event that happens a few times a week.
-- **Decision:** the launchd job uses `WatchPaths` on the `claude` on the PATH (the link the installer repoints), its folder and the native installer's `versions` folder, plus `RunAtLoad`. A pass that leaves sessions waiting for something that passes (idle, quiet, a cron, the pause after a failure) starts one detached follow-up in `every_min` minutes (one at a time, pid in `auto-followup.pid`); a session given up on does not keep it going. Linux cron cannot watch, so it stays on an interval.
+- **Decision:** the launchd job uses `WatchPaths` on the `claude` on the PATH (the link the installer repoints), its folder and the native installer's `versions` folder, plus `RunAtLoad`. A pass that leaves sessions waiting for something that passes (idle, quiet, a cron, the pause after a failure) starts one detached follow-up in `every_min` minutes (one at a time, pid in `auto-followup.pid`, checked against its command line before it is trusted or killed); a session given up on or archived on the phone does not keep it going. A background pass does nothing once the job file is gone, so `auto off` also ends a follow-up it did not find. Linux cron cannot watch, so it stays on an interval.
 - **Verified:** 2026-12-21 with a throwaway launchd job: loading ran it once, repointing the link ran it, 15 s of no change ran nothing, an unrelated file in the watched folder ran it (a cheap no-op pass for tendr).
 
 ### 38. `update`: one first, then the rest together

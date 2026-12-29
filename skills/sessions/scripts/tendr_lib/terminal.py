@@ -201,7 +201,12 @@ class HerdrPane:
         return None  # herdr does not report client input times; scroll-back is checked in problem()
 
     def close(self):
-        self.run("pane", "close", self.pane_id)
+        try:
+            self.run("pane", "close", self.pane_id)
+        except HerdrError:
+            if self.info() is not None:
+                raise
+            # claude was the pane's own command, so the pane closed with it
         return "herdr pane {} closed".format(self)
 
 

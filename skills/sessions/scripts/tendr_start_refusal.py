@@ -13,6 +13,7 @@ import os
 import shlex
 import shutil
 import sys
+import tempfile
 import time
 
 REFUSAL_WORDS = ("another folder", "ssh connection", "saved environment", "can't be started", "cannot be started")
@@ -48,8 +49,9 @@ def save_brief(tool_input, state_dir):
     d = os.path.join(state_dir, "briefs")
     os.makedirs(d, exist_ok=True)
     prune_briefs(d)
-    path = os.path.join(d, time.strftime("%Y%m%d-%H%M%S") + "-brief.md")
-    with open(path, "w") as fh:
+    # A unique name: two sessions refused in one message are handled in the same second.
+    fd, path = tempfile.mkstemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), suffix="-brief.md", dir=d)
+    with os.fdopen(fd, "w") as fh:
         fh.write(text + "\n")
     return path
 
@@ -98,7 +100,9 @@ def main():
         data = json.loads(raw)
     except Exception:
         return
-    if "start_session" not in str(data.get("tool_name", "")) or not is_refusal(raw):
+    # Only what the app answered: the brief in tool_input may use the same words.
+    answer = json.dumps([data.get("tool_response"), data.get("error")], ensure_ascii=False)
+    if "start_session" not in str(data.get("tool_name", "")) or not is_refusal(answer):
         return
     ti = data.get("tool_input") or {}
     config = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join("~", ".claude"))

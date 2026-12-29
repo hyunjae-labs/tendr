@@ -129,11 +129,16 @@ def cmd_inbound(a):
             value = load_state(STATE_DIR).get("previous")  # what `accept` replaced; None: it was not set
         else:
             value = before  # not what `accept` wrote, so there is nothing to undo
+        if a.action == "accept" and before != value:
+            save_state(STATE_DIR, previous=before)  # first: without it, `default` could not put the value back
         changed, backup = write_setting(path, value)
-        if changed:
-            save_state(STATE_DIR, previous=before if a.action == "accept" else None)
     except (Unreadable, OSError) as e:
         sys.exit("{} was not changed: {}".format(path, e))
+    if changed and a.action == "default":
+        try:
+            save_state(STATE_DIR, previous=None)
+        except OSError:
+            pass  # the setting is back; the next `accept` writes this entry anew
     print("{}: {}{} ({})".format(KEY, value or "not set", "" if changed else ", as before", path))
     if backup:
         print("the file as it was: {}".format(backup))

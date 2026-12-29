@@ -225,7 +225,7 @@ class ArchivedOnPhone(unittest.TestCase):
             "label": lambda d: d["name"],
             "wait_idle": lambda d, w: False,
             "do_restart": lambda pid, w, shared=False: done.append(rows[pid]["name"]) or "restarted: x",
-            "close_one": lambda d, a: done.append(d["name"]),
+            "close_one": lambda d, a, inv: done.append(d["name"]),
         }
         out = io.StringIO()
         with mock.patch.multiple(tendr, **fakes), contextlib.redirect_stdout(out):
@@ -301,6 +301,27 @@ class CommandLine(unittest.TestCase):
             ),
         )
         self.assertTrue(os.access(h.CLEAN, os.X_OK))
+
+    def test_another_profile_reaches_the_new_pane(self):
+        import tempfile
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "x"}), mock.patch.object(process, "CLAUDE_DIR", "/w k"):
+            cmd = h.launch_cmd("/w", "api", False)
+            ran = []
+            with mock.patch.multiple(
+                restart,
+                STATE_DIR=tempfile.mkdtemp(),
+                kind_of=lambda d: "tmux",
+                has_tmux=lambda: True,
+                sh=lambda c, check: ran.append(c[-1]),
+            ):
+                restart.self_worker("restart", {"pid": 7}, "")
+        self.assertIn(" && env 'CLAUDE_CONFIG_DIR=/w k' ", cmd)
+        self.assertTrue(ran[0].startswith("env 'CLAUDE_CONFIG_DIR=/w k' TENDR_LOG=1 CLAUDE_PID=7 "))
+        with mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            self.assertNotIn("CLAUDE_CONFIG_DIR", h.launch_cmd("/w", "api", False))
 
     def test_reads_own_argv_exactly(self):
         argv = h.read_argv(os.getpid())
@@ -391,6 +412,19 @@ class Transcript(unittest.TestCase):
         )
         self.assertEqual([c["id"] for c in h.parse_jobs([carry], self.START, self.NOW)["crons"]], ["def456"])
 
+    def test_one_shot_known_only_from_a_carry_record_ends_after_its_run(self):
+        made = local_epoch(2026, 12, 20, 12, 0)
+
+        def left(now, expr="0 15 20 12 *"):
+            task = {"id": "def456", "cron": expr, "prompt": "x", "recurring": False, "createdAt": made * 1000}
+            carry = {"type": "attachment", "attachment": {"type": "session_cron_carry", "tasks": [task]}}
+            return [c["next"] for c in h.parse_jobs([json.dumps(carry)], made, now)["crons"]]
+
+        self.assertEqual(left(made), [made + 3 * 3600])
+        self.assertEqual(left(made + 5 * 3600), [])
+        self.assertEqual(left(made + 86400, "bad"), [None])  # unknown: kept until it would have expired
+        self.assertEqual(left(made + 31 * 86400, "bad"), [])
+
     def test_background_agent_until_it_finishes(self):
         launch = [
             line(self.T1, [{"type": "tool_use", "id": "u2", "name": "Agent", "input": {"description": "audit"}}]),
@@ -478,6 +512,149 @@ class HerdrFailures(unittest.TestCase):
         self.assertEqual(hp.read(30), "")
         self.assertIsNotNone(hp.problem(12345))  # cannot prove the pane holds the session: refuse
 
+    def test_a_pane_that_closed_with_its_claude_counts_as_closed(self):
+        from unittest import mock
+
+        hp = h.HerdrPane("w1:p1", "/nonexistent.sock", binary="/usr/bin/false")
+        self.assertIn("closed", hp.close())
+        with mock.patch.object(hp, "info", lambda: {"shell_pid": 1}), self.assertRaises(h.HerdrError):
+            hp.close()
+
+
+class WaitIdle(unittest.TestCase):
+    def wait(self, idle, limit):
+        from unittest import mock
+
+        clock = [100.0]
+        with mock.patch.object(sessions, "is_idle", lambda d: idle(clock[0] - 100)), mock.patch.object(
+            sessions.time, "time", lambda: clock[0]
+        ), mock.patch.object(sessions.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            return sessions.wait_idle({}, limit), clock[0] - 100
+
+    def test_a_small_limit_still_sees_an_idle_session(self):
+        self.assertEqual(self.wait(lambda t: True, 1), (True, 6))
+
+    def test_a_busy_one_is_given_up_at_the_limit(self):
+        self.assertEqual(self.wait(lambda t: False, 5), (False, 6))
+        self.assertFalse(self.wait(lambda t: t % 4 == 0, 20)[0])  # flickers
+
+
+class Reconnect(unittest.TestCase):
+    DOWN = "Remote Control disconnected"
+    UP = "/remote-control is active"
+
+    def run_with(self, screen, now="session_X"):
+        from unittest import mock
+
+        with mock.patch.multiple(
+            restart,
+            pane_of=lambda d: "p",
+            safe_to_type=lambda d: None,
+            type_line=lambda p, t: None,
+            wait_bridge=lambda sid, limit, old: None,
+            reload=lambda d: {"bridgeSessionId": now},
+            current_screen=lambda d: screen,
+            capture=lambda p, n: screen,
+        ):
+            return restart.reconnect_pane({"sessionId": "s", "bridgeSessionId": "session_X"})[0]
+
+    def test_the_same_address_counts_once_the_screen_says_it_is_up(self):
+        self.assertEqual(self.run_with(self.DOWN + self.UP), "connected")
+        self.assertEqual(self.run_with(self.UP + self.DOWN), "failed")  # the file still shows the dead link
+        self.assertEqual(self.run_with(""), "failed")
+        self.assertEqual(self.run_with(self.DOWN + self.UP, None), "failed")
+
+
+class Close(unittest.TestCase):
+    NOTHING = {"crons": [], "tasks": [], "kids": [], "wakeup": None}
+
+    def close(self, invs, **args):
+        """close_one with the screen faked; `invs` are the inventories it reads. True when /exit was typed."""
+        import argparse
+        import contextlib
+        import io
+        from unittest import mock
+
+        invs, typed = iter(invs), []
+        fakes = {
+            "is_self": lambda d: False,
+            "kind_of": lambda d: "tmux",
+            "pane_of": lambda d: "p",
+            "inventory": lambda d: dict(self.NOTHING, **next(invs)),
+            "wait_idle": lambda d, w: True,
+            "safe_to_type": lambda d: None,
+            "exit_session": lambda d: typed.append(1) or True,
+        }
+        with mock.patch.multiple(tendr, **fakes), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                tendr.close_one({"name": "api"}, argparse.Namespace(yes=True, kill=False, wait=1))
+            except SystemExit as e:
+                self.assertIn("started while waiting", str(e))
+        return bool(typed)
+
+    def test_what_started_during_the_wait_is_not_ended(self):
+        cron = {"id": "c", "recurring": True, "expires": 0, "cron": "* * * * *", "prompt": "x"}
+        self.assertTrue(self.close([{}, {}]))
+        self.assertFalse(self.close([{}, {"crons": [cron]}]))
+        self.assertFalse(self.close([{}, {"kids": ["pid 5 · running 00:01 · dev"]}]))
+        self.assertFalse(self.close([{}, {"wakeup": {"fire": 0, "prompt": "x"}}]))
+
+    def test_what_was_shown_before_may_end(self):
+        shown = {"kids": ["pid 5 · running 00:01 · dev"], "tasks": [{"id": "t", "kind": "Agent", "what": "x"}]}
+        self.assertTrue(self.close([shown, dict(shown, kids=["pid 5 · running 00:09 · dev"])]))
+
+    def test_one_herdr_error_does_not_keep_the_others_open(self):
+        import argparse
+        import contextlib
+        import io
+        from unittest import mock
+
+        tried = []
+
+        def close_one(d, a, inv):
+            tried.append(d["name"])
+            raise base.HerdrError("no pane")
+
+        fakes = {
+            "sessions": lambda: [{"name": "a"}, {"name": "b"}],
+            "is_self": lambda d: False,
+            "phone_archive": lambda d: "archived",
+            "inventory": lambda d: self.NOTHING,
+            "close_one": close_one,
+        }
+        a = argparse.Namespace(session=None, archived=True, yes=True, kill=True, wait=1, auto=None)
+        with mock.patch.multiple(tendr, **fakes), contextlib.redirect_stdout(io.StringIO()):
+            tendr.cmd_close(a)
+        self.assertEqual(tried, ["a", "b"])
+
+
+class NewInTmux(unittest.TestCase):
+    def test_uses_the_name_tmux_gives(self):
+        import argparse
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        ran = []
+        fakes = {
+            "pick_mux": lambda *a: ("tmux", None),
+            "has_tmux": lambda: True,
+            "tmux_has": lambda n: False,
+            "sh": lambda c, **k: ran.append(c),
+            "wait_shell": lambda t: None,
+            "wait_session": lambda m, t, n: (None, "trust"),
+        }
+        a = argparse.Namespace(
+            folder=tempfile.gettempdir(), name="api", brief=None, tmux="my.app:1", no_rc=True, skip_permissions=False
+        )
+        with mock.patch.multiple(tendr, **fakes), mock.patch.object(
+            tendr.time, "sleep", lambda s: None
+        ), contextlib.redirect_stdout(io.StringIO()):
+            tendr.cmd_new(a)
+        self.assertEqual(ran[0][ran[0].index("-s") + 1], "my_app_1")
+        self.assertEqual(ran[1][3], "=my_app_1:")
+
 
 class EnvPrefix(unittest.TestCase):
     def test_prefix_added(self):
@@ -489,9 +666,10 @@ class EnvPrefix(unittest.TestCase):
         self.assertEqual(tendr.env_name("(app) api", "herdr"), "(herdr) api")
         self.assertEqual(tendr.env_name("(tmux) api", "tmux"), "(tmux) api")
 
-    def test_old_suffix_moves_to_prefix(self):
-        self.assertEqual(tendr.env_name("api-app", "herdr"), "(herdr) api")
-        self.assertEqual(tendr.env_name("문서 정리-app", "desktop"), "(app) 문서 정리")
+    def test_a_name_that_ends_like_an_environment_is_kept(self):
+        self.assertEqual(tendr.env_name("mobile-app", "tmux"), "(tmux) mobile-app")
+        self.assertEqual(tendr.env_name("(tmux) mobile-app", "tmux"), "(tmux) mobile-app")
+        self.assertEqual(tendr.env_name("(app) dotfiles-tmux", "herdr"), "(herdr) dotfiles-tmux")
 
     def test_other_parentheses_kept(self):
         self.assertEqual(tendr.env_name("결제 API (포크)", "tmux"), "(tmux) 결제 API (포크)")
@@ -583,6 +761,106 @@ class AutoTrigger(unittest.TestCase):
         self.assertFalse(
             h.needs_followup("0 acted, 1 waiting", ["api: update (gave up on this version after 5 failed tries)"])
         )
+        self.assertFalse(h.needs_followup("0 acted, 1 waiting", ["api: update (archived on the phone, left alone)"]))
+
+    def auto(self, action, on=True, **fakes):
+        """Run `auto <action>` as launchd would, in a folder of its own with launchctl faked. Returns the folder."""
+        import tempfile
+        import types
+        from unittest import mock
+
+        d = tempfile.mkdtemp()
+        paths = {
+            "STATE_DIR": d,
+            "AUTO_FOLLOW": os.path.join(d, "f.pid"),
+            "AUTO_LOCK": os.path.join(d, "lock"),
+            "AUTO_LOG": os.path.join(d, "log"),
+            "AUTO_CONF": os.path.join(d, "conf"),
+            "AUTO_SHIM": os.path.join(d, "bin", "tendr-auto"),
+            "AUTO_PLIST": os.path.join(d, "plist"),
+            "launchctl": lambda *a: None,
+            "mux_available": lambda: True,
+        }
+        if on:
+            open(paths["AUTO_PLIST"], "w").close()
+        with mock.patch.multiple(auto, **dict(paths, **fakes)), mock.patch.dict(os.environ, {"TENDR_AUTO": "1"}):
+            self.before(d)
+            with mock.patch("builtins.print"):
+                auto.cmd_auto(types.SimpleNamespace(action=action, dry_run=False))
+        return d
+
+    before = staticmethod(lambda d: None)
+
+    def child(self, *cmd):
+        """A process group whose pid the next auto() finds in its follow-up file; {} in cmd is that folder's shim."""
+        import subprocess
+
+        kids = []
+
+        def start(d):
+            shim = os.path.join(d, "bin", "tendr-auto")
+            kids.append(subprocess.Popen([c.format(shim) for c in cmd], start_new_session=True))
+            self.addCleanup(lambda k=kids[-1]: (k.kill(), k.wait()))
+            time.sleep(0.3)
+            with open(os.path.join(d, "f.pid"), "w") as fh:
+                fh.write(str(kids[-1].pid))
+
+        self.before = start
+        return kids
+
+    WAITS = staticmethod(lambda out: ("0 acted, 1 waiting", [], ["api: update (busy)"]))
+
+    @unittest.skipIf(os.name == "nt", "launchd only")
+    def test_a_pass_keeps_the_follow_up_that_still_sleeps(self):
+        kids = self.child("/bin/sh", "-c", "sleep 30; exec {}")
+        seen = []
+        d = self.auto("run", auto_pass=self.WAITS, schedule_followup=lambda m: seen.append(auto.followup_pending()))
+        self.assertEqual(seen, [kids[0].pid])  # still known, so no second chain starts
+        self.assertTrue(os.path.exists(os.path.join(d, "f.pid")))
+
+    @unittest.skipIf(os.name == "nt", "launchd only")
+    def test_off_ends_the_follow_up_and_nothing_else(self):
+        kids = self.child("/bin/sh", "-c", "sleep 30; exec {}")
+        d = self.auto("off")
+        self.assertLess(kids[0].wait(10), 0)
+        self.assertFalse(os.path.exists(os.path.join(d, "f.pid")))
+        other = self.child("/bin/sleep", "30")  # the number was reused after a reboot
+        d = self.auto("off")
+        self.assertIsNone(other[0].poll())
+        self.assertFalse(os.path.exists(os.path.join(d, "f.pid")))
+
+    @unittest.skipIf(os.name == "nt", "launchd only")
+    def test_a_follow_up_that_wakes_after_off_does_nothing(self):
+        done = []
+        self.auto("run", on=False, auto_pass=lambda out: done.append(1), schedule_followup=lambda m: done.append(2))
+        self.assertEqual(done, [])
+
+    def test_a_job_that_did_not_load_leaves_no_file(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+
+        path = os.path.join(tempfile.mkdtemp(), "x.plist")
+        calls = []
+
+        def launchctl(*a):
+            calls.append(a[0])
+            return SimpleNamespace(returncode=5, stderr="no gui domain", stdout="")
+
+        with mock.patch.object(auto, "launchctl", launchctl), mock.patch.object(
+            auto.os, "getuid", lambda: 1, create=True
+        ):
+            with self.assertRaises(SystemExit):
+                auto.install_job("x", path, b"new")
+            self.assertFalse(os.path.exists(path))
+            with open(path, "wb") as fh:
+                fh.write(b"old")
+            loaded = iter([True, False])
+            with mock.patch.object(auto, "auto_loaded", lambda label: next(loaded)), self.assertRaises(SystemExit):
+                auto.install_job("x", path, b"new")
+            with open(path, "rb") as fh:
+                self.assertEqual(fh.read(), b"old")  # a job that was on stays on
+        self.assertIn("bootstrap", calls)
 
 
 class UpdateNotice(unittest.TestCase):
@@ -602,6 +880,10 @@ class UpdateNotice(unittest.TestCase):
             notice.version_from_path("/x/bundles/2.1.353@aa46/claude.app/Contents/MacOS/claude"), "2.1.353"
         )
         self.assertIsNone(notice.version_from_path("/usr/local/bin/claude"))
+        self.assertEqual(notice.version_from_path("/opt/homebrew/Caskroom/claude-code/2.1.353/claude"), "2.1.353")
+        for node in (".nvm/versions/node/v20.11.1", ".nodenv/versions/20.11.1"):
+            path = "/u/{}/lib/node_modules/@anthropic-ai/claude-code/cli.js".format(node)
+            self.assertIsNone(notice.version_from_path(path))
 
     def test_silent_when_current_or_desktop(self):
         me = self.s("a", "tmux", "2.1.360")
@@ -889,7 +1171,7 @@ class StopSelfWorker(unittest.TestCase):
 
         t0 = time.time()
         self.write("busy", t0 - 5)
-        a = argparse.Namespace(pid=str(self.child.pid), sid="S", t0=str(t0))
+        a = argparse.Namespace(pid=str(self.child.pid), sid="S", t0=str(t0), force=False)
         th = threading.Thread(target=tendr.cmd_stop_worker, args=(a,))
         th.start()
         time.sleep(1.5)
@@ -903,10 +1185,23 @@ class StopSelfWorker(unittest.TestCase):
 
         tendr.STOP_SELF_WAIT_S = 2
         self.write("busy", time.time())
-        tendr.cmd_stop_worker(argparse.Namespace(pid=str(self.child.pid), sid="S", t0=str(time.time())))
+        tendr.cmd_stop_worker(argparse.Namespace(pid=str(self.child.pid), sid="S", t0=str(time.time()), force=False))
         self.assertIsNone(self.child.poll())
         with open(os.path.join(self.dir, "stop-self.log")) as fh:
             self.assertIn("gave up", fh.read())
+
+    def test_a_background_shell_ends_only_with_force(self):
+        import argparse
+
+        tendr.STOP_SELF_WAIT_S = 1
+        t0 = time.time()
+        self.write("shell", t0)
+        a = argparse.Namespace(pid=str(self.child.pid), sid="S", t0=str(t0), force=False)
+        tendr.cmd_stop_worker(a)
+        self.assertIsNone(self.child.poll())
+        a.force = True
+        tendr.cmd_stop_worker(a)
+        self.assertIsNotNone(self.child.wait(10))
 
 
 class BriefPrune(unittest.TestCase):
@@ -987,8 +1282,9 @@ class RestoreLink(unittest.TestCase):
         with open(path, errors="replace") as fh:
             self.assertEqual(tendr.links_in(fh.read()), {"session_01AB"})
 
-    def restore(self, owner_rows, age_hours):
-        """cmd_restore on one old transcript with tmux faked. Returns what it printed and the transcript's links."""
+    def restore(self, owner_rows, age_hours, run=("SID",), extra=()):
+        """cmd_restore on one old transcript with tmux faked. Returns what it printed and the transcript's links.
+        `extra`: names of more transcripts beside it."""
         import contextlib
         import io
         import types
@@ -997,7 +1293,10 @@ class RestoreLink(unittest.TestCase):
         path = self.transcript()
         old = time.time() - age_hours * 3600
         os.utime(path, (old, old))
-        a = types.SimpleNamespace(hours=48, run=["SID"], force=False, skip_permissions=False)
+        paths = [path] + [os.path.join(os.path.dirname(path), x + ".jsonl") for x in extra]
+        for other in paths[1:]:
+            open(other, "w").close()
+        a = types.SimpleNamespace(hours=48, run=list(run), force=False, skip_permissions=False)
         out = io.StringIO()
         fakes = {
             "PROJ_DIR": os.path.dirname(os.path.dirname(path)),
@@ -1013,7 +1312,7 @@ class RestoreLink(unittest.TestCase):
         real = tendr.sh
         fakes["sh"] = lambda c, **k: real(c, **k) if c[0] == "tail" else ""
         with mock.patch.multiple(tendr, **fakes), mock.patch.object(
-            tendr.glob, "glob", lambda p: [path]
+            tendr.glob, "glob", lambda p: paths
         ), mock.patch.object(tendr.time, "sleep", lambda s: None), contextlib.redirect_stdout(out):
             tendr.cmd_restore(a)
         with open(path, errors="replace") as fh:
@@ -1028,6 +1327,44 @@ class RestoreLink(unittest.TestCase):
         out, links = self.restore([], 500)
         self.assertIn("-> up", out)
         self.assertEqual(links, {"session_01AB"})
+
+    def test_an_id_that_fits_two_conversations_starts_none(self):
+        out, _ = self.restore([], 1, run=["SI"], extra=["SIX"])
+        self.assertIn("SID, SIX", out)
+        self.assertNotIn("-> up", out)
+
+    def test_one_conversation_named_twice_starts_once(self):
+        out, _ = self.restore([], 1, run=["SI", "SID"])
+        self.assertEqual(out.count("-> up"), 1)
+        self.assertIn("SID: already started", out)
+
+    def test_title_of_an_archived_app_row_is_kept(self):
+        out, _ = self.restore([{"title": "Pay API", "cliSessionId": "SID", "isArchived": True}], 1)
+        self.assertIn("(tmux) Pay API: tmux", out)
+
+    def test_only_records_say_it_was_on_the_phone(self):
+        import tempfile
+
+        command = "<command-name>/remote-control</command-name>"
+        for row, want in (
+            ({"type": "bridge-session", "bridgeSessionId": "cse_1"}, True),
+            ({"type": "system", "content": command}, True),
+            ({"type": "user", "message": {"content": command}}, True),
+            ({"type": "user", "message": {"content": "what does --remote-control do? " + command}}, False),
+            ({"type": "user", "message": {"content": '{"bridgeSessionId": "cse_1"}'}}, False),
+            ({"type": "user", "toolUseResult": {"bridgeSessionId": "cse_1"}}, False),
+        ):
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "t.jsonl")
+                with open(path, "w") as fh:
+                    fh.write(json.dumps(row) + "\n")
+                self.assertEqual(tendr.had_link(path), want, row)
+
+    def test_a_title_may_hold_quotes(self):
+        text = "cut line\n" + json.dumps({"type": "custom-title", "customTitle": 'fix "login" bug \u2028'})
+        self.assertEqual(tendr.titles_in(text, "customTitle"), ['fix "login" bug \u2028'])
+        quoted = json.dumps({"message": {"content": text}})
+        self.assertEqual(tendr.titles_in(quoted, "customTitle"), [])
 
 
 class RestoreName(unittest.TestCase):
@@ -1048,7 +1385,7 @@ class RestoreName(unittest.TestCase):
 
     def test_strip_env(self):
         self.assertEqual(tendr.strip_env("(app) x"), "x")
-        self.assertEqual(tendr.strip_env("x-tmux"), "x")
+        self.assertEqual(tendr.strip_env("x-tmux"), "x-tmux")
         self.assertEqual(tendr.strip_env("x"), "x")
 
 
@@ -1145,6 +1482,21 @@ class CronTimes(unittest.TestCase):
 
     def test_unparseable_cron_is_treated_as_near(self):
         self.assertIsNotNone(h.cron_near([{"id": "x", "cron": "bad"}], time.time(), 15, 60))
+
+    def test_a_frequent_cron_leaves_a_gap_between_its_runs(self):
+        def near(expr, minute):
+            return bool(h.cron_near([{"id": "c", "cron": expr}], local_epoch(2026, 12, 21, 12, minute), 15, 60))
+
+        self.assertEqual([near("0 * * * *", m) for m in (5, 30, 31, 45, 55)], [True, True, False, False, True])
+        self.assertEqual([near("*/30 * * * *", m) for m in (0, 15, 20, 26)], [True, True, False, True])
+        self.assertTrue(near("0 9,12 * * *", 59))  # three hours apart: the full hour
+
+    def test_run_time_of_a_one_shot(self):
+        made = local_epoch(2026, 12, 21, 9, 33)
+        self.assertEqual(jobs.run_time("33 9 * * *", made), local_epoch(2026, 12, 22, 9, 33))
+        self.assertEqual(jobs.run_time("5 8 3 2 *", made), local_epoch(2027, 2, 3, 8, 5))
+        for expr, at in (("bad", made), (None, made), ("5 8 3 2 *", 0)):
+            self.assertIsNone(jobs.run_time(expr, at))
 
 
 class AutoDecision(unittest.TestCase):
@@ -1321,6 +1673,34 @@ class StartRefusalHookTests(unittest.TestCase):
             self.assertEqual(open(p).read(), "배경\n\n할 일\n")
             self.assertIsNone(self.h.save_brief({}, d))
 
+    def test_two_refusals_in_one_second_keep_both_briefs(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            a, b = (self.h.save_brief({"prompt": x}, d) for x in ("one", "two"))
+            with open(a) as fa, open(b) as fb:
+                self.assertEqual((fa.read(), fb.read()), ("one\n", "two\n"))
+
+    def test_the_words_of_the_brief_are_not_a_refusal(self):
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        brief = {"cwd": "/p/a", "prompt": "fix the Remote Control bug on the SSH connection"}
+        for answer, told in (
+            ({"tool_response": "Started session X"}, False),
+            ({"tool_response": [{"type": "text", "text": self.REFUSAL}]}, True),
+            ({"error": self.REFUSAL}, True),
+        ):
+            out = io.StringIO()
+            stdin = io.StringIO(json.dumps(dict(answer, tool_name="mcp__ccd_session__start_session", tool_input=brief)))
+            with tempfile.TemporaryDirectory() as d, mock.patch.dict(
+                os.environ, {"CLAUDE_CONFIG_DIR": d}
+            ), mock.patch.object(sys, "stdin", stdin), contextlib.redirect_stdout(out):
+                self.h.main()
+            self.assertEqual(bool(out.getvalue()), told)
+
 
 class UpdateOrderTests(unittest.TestCase):
     """0.9.19: one session first; the rest together only when it came back."""
@@ -1397,7 +1777,7 @@ class LostMessageHookTests(unittest.TestCase):
         spec.loader.exec_module(cls.h)
         cls.at = time.mktime(time.strptime("2026-01-02 10:00:38", "%Y-%m-%d %H:%M:%S"))
 
-    def run_main(self, log, now, mode="auto", settings=None, no=False):
+    def run_main(self, log, now, mode="auto", settings=None, no=False, session=None):
         import contextlib
         import io
         import tempfile
@@ -1406,7 +1786,7 @@ class LostMessageHookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             os.mkdir(os.path.join(d, "sessions"))
             with open(os.path.join(d, "sessions", "1.json"), "w") as fh:
-                json.dump({"hostSessionId": self.ID, "name": "(app) 결제 API"}, fh)
+                json.dump(session or {"hostSessionId": self.ID, "name": "(app) 결제 API"}, fh)
             with open(os.path.join(d, "main.log"), "w") as fh:
                 fh.write(log)
             if settings is not None:
@@ -1464,6 +1844,11 @@ class LostMessageHookTests(unittest.TestCase):
             self.run_main(self.LINE.replace("effective=bypassPermissions", "effective=plan"), self.at, "plan"), ""
         )
         self.assertIn("inbound accept", self.run_main(line, self.at, "bypassPermissions"))
+
+    def test_a_session_without_a_name_is_called_by_its_id(self):
+        text = self.run_main(self.LINE, self.at, session={"hostSessionId": self.ID, "sessionId": "abcdef123456"})
+        self.assertIn("(no name) abcdef12", text)
+        self.assertEqual(self.run_main(self.LINE, self.at, session={"hostSessionId": "local_other"}), "")
 
     def test_ignores_confirmed_deliveries(self):
         self.assertIsNone(self.h.unconfirmed_target("Message delivered to session " + self.ID))
@@ -1544,6 +1929,17 @@ class InboundSettingTests(unittest.TestCase):
             self.assertEqual(json.loads(self.read()), before)
             self.run_cmd("default")
             self.assertEqual(json.loads(self.read()), before)
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "getuid") or os.getuid() == 0, "needs file permissions")
+    def test_accept_that_cannot_keep_its_record_changes_nothing(self):
+        before = json.dumps({inbound.KEY: "hold"})
+        self.write(before)
+        state = os.path.join(os.path.dirname(self.path), "tendr")
+        os.mkdir(state, 0o500)
+        with self.assertRaises(SystemExit) as e:
+            self.run_cmd("accept")
+        self.assertIn("was not changed", str(e.exception))
+        self.assertEqual(self.read(), before)
 
     def test_status_shows_a_no(self):
         self.assertNotIn("said no", self.run_cmd("status"))

@@ -10,7 +10,8 @@ import sys
 import time
 
 from .base import CLAUDE_DIR, HOME, ME, STATE_DIR, has_tmux, load_json, save_json
-from .jobs import background_running, inventory, phone_archive, transcript_of
+from .jobs import background_running, cron_hits, inventory, phone_archive, transcript_of
+from .process import read_argv
 from .restart import do_restart, outcome, reconnect_pane
 from .sessions import (
     MUX,
@@ -49,6 +50,7 @@ AUTO_DEFAULTS = {
     "script": None,
 }
 BACKOFF_MIN = (30, 60, 120, 240)  # waits after the 1st..4th failure; the 5th failure gives up on that version
+ARCHIVED = "archived on the phone, left alone"
 PAUSE_MIN = 60  # after a session did not come back, the whole auto mode waits this long
 
 
@@ -95,62 +97,22 @@ def auto_log(line):
         fh.write("{} {}\n".format(time.strftime("%F %T"), line))
 
 
-def cron_field(spec, value, lo, hi):
-    """Does one cron field match? Supports *, */n, a, a/n (a to the end), a-b, a-b/n, wrapping a-b (22-2), lists."""
-    for part in spec.split(","):
-        step = 1
-        if "/" in part:
-            part, st = part.split("/", 1)
-            step = int(st)
-            if part not in ("*",) and "-" not in part:
-                part = "{}-{}".format(part, hi)  # 9/12 means 9, 21
-        if part == "*":
-            a, b = lo, hi
-        elif "-" in part:
-            a, b = (int(x) for x in part.split("-", 1))
-        else:
-            a = b = int(part)
-        if a <= b:
-            if a <= value <= b and (value - a) % step == 0:
-                return True
-        elif (value >= a or value <= b) and ((value - a) % (hi - lo + 1)) % step == 0:
-            return True
-    return False
-
-
-def cron_hits(expr, t):
-    """True if the 5-field cron expression fires in the local minute containing epoch t. Pure."""
-    try:
-        mi, ho, dom, mon, dow = expr.split()
-        lt = time.localtime(t)
-        wd = (lt.tm_wday + 1) % 7  # cron: 0 = Sunday
-        dows = cron_field(dow, wd, 0, 7) or (wd == 0 and cron_field(dow, 7, 0, 7))
-        doms = cron_field(dom, lt.tm_mday, 1, 31)
-        if dom != "*" and dow != "*":
-            day = doms or dows  # cron: either one when both are restricted
-        else:
-            day = doms and dows
-        return (
-            cron_field(mi, lt.tm_min, 0, 59)
-            and cron_field(ho, lt.tm_hour, 0, 23)
-            and cron_field(mon, lt.tm_mon, 1, 12)
-            and day
-        )
-    except Exception:
-        return True  # unparseable: assume it may fire, so stay away
-
-
 def cron_near(crons, now, before_min, after_min):
     """A cron that fires within before_min from now, or fired within after_min ago (session crons run with a delay
-    after their minute, so its run may still be pending). One-shots are judged by their own run time."""
+    after their minute, so its run may still be pending). One-shots are judged by their own run time.
+    The delay is at most half the interval, so for a frequent cron both windows shrink with it: with the full hour, an
+    hourly one would always be near and its session never updated."""
     for c in crons:
         if not c.get("recurring", True) and c.get("next"):
             if now - after_min * 60 <= c["next"] <= now + before_min * 60:
                 return c
             continue
         expr = c.get("cron") or ""
-        for m in range(-after_min, before_min + 1):
-            if cron_hits(expr, now + m * 60):
+        wide = 2 * after_min + 6 * before_min  # far enough to see the next run of any cron the caps below apply to
+        hits = [m for m in range(-after_min - wide, before_min + wide + 1) if cron_hits(expr, now + m * 60)]
+        for i, m in enumerate(hits):
+            gap = min([abs(x - m) for x in hits[max(i - 1, 0) : i + 2] if x != m] or [wide])  # to the next run
+            if -min(after_min, gap // 2) <= m <= min(before_min, gap // 6):
                 return c
     return None
 
@@ -317,7 +279,7 @@ def auto_pass(dry=False, out=print):
             go, why = auto_verdict(facts, conf, t)
             what = "update {} -> {}".format(d.get("version"), inst) if stale else "relink Remote Control"
             if stale and phone_archive(d):  # a restart would put it back on the phone
-                go, why = False, "archived on the phone, left alone"
+                go, why = False, ARCHIVED
             if go and attempts >= limit:
                 go, why = (
                     False,
@@ -507,13 +469,27 @@ def plist_xml(every_min, path_env, python=None, watch=None, label=AUTO_LABEL, ar
     )
 
 
-def followup_pending():
+def followup_pid():
     try:
-        pid = int(open(AUTO_FOLLOW).read().strip())
-        os.kill(pid, 0)
-        return pid
+        with open(AUTO_FOLLOW) as fh:
+            return int(fh.read().strip())
     except (OSError, ValueError):
         return None
+
+
+def forget_followup():
+    try:
+        os.remove(AUTO_FOLLOW)
+    except OSError:
+        pass
+
+
+def followup_pending():
+    """The pid of the follow-up that is still asleep, or None. Its command line is checked: after a reboot the number
+    in the file can belong to anything, and `auto off` kills it."""
+    pid = followup_pid()
+    argv = (read_argv(pid) if pid else None) or []
+    return pid if any(AUTO_SHIM in a or shlex.quote(AUTO_SHIM) in a for a in argv) else None
 
 
 def schedule_followup(every_min):
@@ -537,10 +513,10 @@ def schedule_followup(every_min):
 def needs_followup(summary, waiting):
     """Another pass is worth it while a session waits for something that passes (idle, quiet, a cron), or after a
     pass that only observed, or during the pause after a session did not come back (so it is retried when the pause
-    ends). A session given up on does not keep a timer going. Pure: tested."""
+    ends). A session given up on, or archived on the phone, does not keep a timer going. Pure: tested."""
     if summary.startswith(("observed only", "paused until")):
         return True
-    return any("gave up on this version" not in w for w in waiting)
+    return any("gave up on this version" not in w and ARCHIVED not in w for w in waiting)
 
 
 def launchctl(*args):
@@ -557,8 +533,13 @@ def auto_loaded(label=AUTO_LABEL):
 
 
 def install_job(label, path, xml):
-    """Write a launchd job and (re)load it."""
+    """Write a launchd job and (re)load it. When that fails, the new file must not stay: launchd would load it at the
+    next login, after the user was told it is not on."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    before = None
+    if os.path.exists(path) and auto_loaded(label):
+        with open(path, "rb") as fh:
+            before = fh.read()
     with open(path, "wb") as fh:
         fh.write(xml)
     launchctl("bootout", "gui/{}/{}".format(os.getuid(), label))
@@ -568,6 +549,11 @@ def install_job(label, path, xml):
         time.sleep(0.25)
     r = launchctl("bootstrap", "gui/{}".format(os.getuid()), path)
     if r.returncode:
+        if before is None:
+            os.remove(path)
+        else:
+            with open(path, "wb") as fh:
+                fh.write(before)
         sys.exit("launchctl bootstrap failed: " + (r.stderr or r.stdout).strip())
 
 
@@ -586,18 +572,18 @@ def cmd_auto(a):
             return
         background = os.environ.get("TENDR_AUTO") == "1" and not a.dry_run
         if background:
+            if followup_pid() == os.getpid():  # only its own entry: another one still asleep must stay known
+                forget_followup()
+            if not os.path.exists(AUTO_PLIST):
+                return  # turned off meanwhile
             # Under launchd: auto.log is the record (changes only). Nothing on stdout, so the launchd file only
             # ever holds crashes, and it is emptied if it grows anyway.
             write_shim()
             lf = os.path.join(STATE_DIR, "auto.launchd.log")
             if os.path.exists(lf) and os.path.getsize(lf) > 1024 * 1024:
                 open(lf, "w").close()
-            try:
-                os.remove(AUTO_FOLLOW)  # this run may be the follow-up itself
-            except OSError:
-                pass
             summary, _acted, waiting = auto_pass(out=lambda *x, **k: None)
-            if needs_followup(summary, waiting):
+            if needs_followup(summary, waiting) and os.path.exists(AUTO_PLIST):
                 schedule_followup(auto_conf()["every_min"])
             return
         summary, acted, waiting = auto_pass(dry=a.dry_run)
@@ -661,6 +647,7 @@ def cmd_auto(a):
                 os.killpg(pid, 15)
             except OSError:
                 pass
+        forget_followup()
         if os.path.exists(AUTO_PLIST):
             os.remove(AUTO_PLIST)
         auto_log("auto mode off")

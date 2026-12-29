@@ -453,29 +453,25 @@ def cmd_clear_worker(a):
 
 
 ENV_TAG = {"tmux": "tmux", "herdr": "herdr", "desktop": "app"}
-OLD_SUFFIXES = ("-tmux", "-herdr", "-app")  # 0.3.0 put the environment at the end; long names hid it on the phone
 
 
 def env_name(name, kind):
     """A session name that starts with where it runs, "(tmux) ", "(herdr) " or "(app) ", so the phone's session list
     shows it even when the rest is cut off (2026-12-21 user: prefix, not suffix, because long names hide the end).
-    An old environment prefix or 0.3.0 suffix is replaced, so a session restored somewhere else is renamed. Pure: tested."""
+    An old environment prefix is replaced, so a session restored somewhere else is renamed. Pure: tested."""
     if not name:
         return name
     return "({}) {}".format(ENV_TAG[kind], strip_env(name))
 
 
 def strip_env(name):
-    """The name without an environment prefix "(tmux) " etc. or a 0.3.0 suffix. Pure: tested."""
+    """The name without an environment prefix "(tmux) " etc. An ending such as "-app" stays: 0.3.0 wrote the
+    environment there, but nothing tells that from a real name such as "mobile-app". Pure: tested."""
     if not name:
         return name
     m = re.match(r"^\((?:{})\)\s*".format("|".join(ENV_TAG.values())), name)
     if m and len(name) > m.end():
         name = name[m.end() :]
-    for suf in OLD_SUFFIXES:
-        if name.endswith(suf) and len(name) > len(suf):
-            name = name[: -len(suf)]
-            break
     return name
 
 
@@ -653,7 +649,12 @@ def cmd_new(a):
     folder = os.path.abspath(os.path.expanduser(a.folder))
     if not os.path.isdir(folder):
         sys.exit("no such folder: {}".format(folder))
-    tname = a.tmux or re.sub(r"[^A-Za-z0-9_-]+", "-", os.path.basename(folder)).strip("-").lower() or "claude"
+    # tmux itself turns "." and ":" into "_", and the session would not be found under the name asked for.
+    tname = (
+        re.sub(r"[.:]", "_", a.tmux or "")
+        or re.sub(r"[^A-Za-z0-9_-]+", "-", os.path.basename(folder)).strip("-").lower()
+        or "claude"
+    )
     if tmux_has(tname):
         sys.exit("tmux session '{}' already exists: pick another with --tmux".format(tname))
     sh(["tmux", "new-session", "-d", "-s", tname, "-x", "200", "-y", "50", "-c", folder], check=True)
@@ -768,12 +769,29 @@ def cmd_close(a):
             )
             continue
         try:
-            close_one(d, a)
-        except SystemExit as e:  # busy or unsent text: the others can still be closed
+            close_one(d, a, inv)
+        except (SystemExit, HerdrError) as e:  # busy, unsent text or a pane in trouble: the others can still be closed
             print(e)
 
 
-def close_one(d, a):
+def new_work(before, after):
+    """What would end with the session now and was not there in the earlier inventory. Pure: tested."""
+
+    def shell(kid):
+        return kid.split(" · ")[0]  # its pid; the rest holds the running time
+
+    crons, tasks = ({x["id"] for x in before[k]} for k in ("crons", "tasks"))
+    kids = {shell(k) for k in before["kids"]}
+    return dict(
+        after,
+        crons=[c for c in after["crons"] if c["id"] not in crons],
+        tasks=[t for t in after["tasks"] if t["id"] not in tasks],
+        kids=[k for k in after["kids"] if shell(k) not in kids],
+        wakeup=None if before["wakeup"] else after["wakeup"],
+    )
+
+
+def close_one(d, a, inv=None):
     if is_self(d):
         sys.exit(
             "not closing the calling session: the user types /exit in it, or closes it from another session or terminal"
@@ -781,13 +799,17 @@ def close_one(d, a):
     if kind_of(d) not in MUX:
         sys.exit("{} session: use stop".format(kind_of(d)))
     print("{} | {} | {}".format(d.get("name"), d.get("tmux") or pane_of(d), d.get("status")))
-    print("ends with it (move anything still needed to another session first):\n" + show_inventory(inventory(d)))
+    inv = inv or inventory(d)
+    print("ends with it (move anything still needed to another session first):\n" + show_inventory(inv))
     if not a.yes:
         print("run again with --yes to close")
         return
     p = pane_of(d)
     if not wait_idle(d, a.wait):
         sys.exit("busy, not closed")
+    new = new_work(inv, inventory(d))  # the last turn may have started something
+    if background_running(new) or new["crons"] or new["wakeup"]:
+        sys.exit("started while waiting and would end with it, so not closed:\n" + show_inventory(new))
     why = safe_to_type(d)
     if why:
         sys.exit("{}: not closed".format(why))
@@ -814,7 +836,8 @@ def stop_self(d, k, a):
     import subprocess
 
     subprocess.Popen(
-        [sys.executable, os.path.abspath(__file__), "_stop_worker", str(d["pid"]), d["sessionId"], str(time.time())],
+        [sys.executable, os.path.abspath(__file__), "_stop_worker", str(d["pid"]), d["sessionId"], str(time.time())]
+        + (["--force"] if a.force else []),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -831,7 +854,9 @@ STOP_SELF_WAIT_S = 900
 
 
 def cmd_stop_worker(a):
-    """Wait until the session's turn is over (its file says idle, written after we started), then SIGTERM it."""
+    """Wait until the session's turn is over (its file says idle, written after we started), then SIGTERM it. With a
+    background shell running the file says 'shell' instead, and only --force may end that."""
+    over = ("idle", "shell") if a.force else ("idle",)
     pid, t0 = int(a.pid), float(a.t0)
     path = os.path.join(SESS_DIR, "{}.json".format(pid))
     end = time.time() + STOP_SELF_WAIT_S
@@ -842,7 +867,7 @@ def cmd_stop_worker(a):
             d = {}
         if d.get("sessionId") != a.sid:
             return
-        if d.get("status") == "idle" and (d.get("statusUpdatedAt") or 0) / 1000 >= t0:
+        if d.get("status") in over and (d.get("statusUpdatedAt") or 0) / 1000 >= t0:
             time.sleep(2)
             os.kill(pid, 15)
             return
@@ -969,6 +994,40 @@ def links_in(text):
     return {"session_" + x for x in re.findall(r'"bridgeSessionId": ?"(?:session|cse)_(\w+)"', text)}
 
 
+def had_link(path):
+    """The conversation was on the phone: Claude Code's own records say so (a link, or a typed /remote-control). The
+    conversation's text does not count, it may only talk about it."""
+    with open(path, errors="ignore") as fh:
+        for line in fh:
+            if '"bridgeSessionId"' not in line and "<command-name>/remote-control<" not in line:
+                continue
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if m.get("bridgeSessionId"):
+                return True
+            msg = m.get("message")
+            text = msg.get("content") if isinstance(msg, dict) else m.get("content")
+            if m.get("type") in ("system", "user") and isinstance(text, str) and text.lstrip().startswith("<command-"):
+                return True
+    return False
+
+
+def titles_in(text, key):
+    """The names a transcript records under `key` (customTitle or aiTitle), oldest first. Pure: tested."""
+    out = []
+    for line in text.split("\n"):
+        if '"{}"'.format(key) in line:
+            try:
+                title = json.loads(line).get(key)
+            except (ValueError, AttributeError):
+                continue
+            if isinstance(title, str):
+                out.append(title)
+    return out
+
+
 def drop_app_link(path, owner):
     """Before a restore: forget the old phone address if an app row, archived or not, uses this conversation.
 
@@ -1034,17 +1093,14 @@ def cmd_restore(a):
             continue
         tail = sh(["tail", "-c", "300000", f])
         owner = app_owner(sid, records)
-        app_title = next(iter((owner["current"] + owner["earlier"]) if owner else []), None)
-        name = pick_name(
-            re.findall(r'"customTitle":"([^"]*)"', tail), app_title, re.findall(r'"aiTitle":"([^"]*)"', tail)
-        )
-        rc = '"bridgeSessionId"' in tail or "remote-control" in tail
+        app_title = next(iter((owner["current"] + owner["archived"] + owner["earlier"]) if owner else []), None)
+        name = pick_name(titles_in(tail, "customTitle"), app_title, titles_in(tail, "aiTitle"))
         desk = '"entrypoint":"claude-desktop"' in tail
-        cands.append((mt, sid, name, folder, rc, desk, f))
+        cands.append((mt, sid, name, folder, desk, f))
     cands.sort(reverse=True)
     if not a.run:
         print("used in the last {:g} hours and not running now:".format(a.hours))
-        for mt, sid, name, folder, _rc, desk, _path in cands:
+        for mt, sid, name, folder, desk, _path in cands:
             owner = app_owner(sid, records)
             print(
                 "- {} | {} | {} | {}{}".format(
@@ -1064,12 +1120,24 @@ def cmd_restore(a):
         print("restore with: restore --run <id> [<id> ...]   (ask the user about unnamed ones)")
         return
     into = mux_for(a)
+    done = set()
     for sid in a.run:
+        hits = sorted(x for x in {x[1] for x in cands} | running if x.startswith(sid))
+        if len(hits) > 1:
+            print(
+                "{}: more than one conversation starts with that, give more of the id: {}".format(sid, ", ".join(hits))
+            )
+            continue
         c = next((x for x in cands if x[1].startswith(sid)), None)
         if not c:
             print("{}: not a candidate (it is running, or there is no such conversation)".format(sid))
             continue
-        _, full, name, folder, rc, desk, path = c
+        _, full, name, folder, desk, path = c
+        if full in done or any(d["sessionId"] == full for d in sessions()):
+            print("{}: already started, not started twice".format(sid))
+            continue
+        done.add(full)
+        rc = had_link(path)
         owner = app_owner(full, records)
         if app_holds(owner, desk) and not a.force:
             print(
@@ -1284,6 +1352,7 @@ def main():
     p.add_argument("pid")
     p.add_argument("sid")
     p.add_argument("t0")
+    p.add_argument("--force", action="store_true")
     p = sp.add_parser("shim", help="put a `tendr` command on PATH that always runs the newest installed tendr")
     p.add_argument("--dir", default="~/.local/bin", help="where to write it (default ~/.local/bin)")
     p = sp.add_parser(

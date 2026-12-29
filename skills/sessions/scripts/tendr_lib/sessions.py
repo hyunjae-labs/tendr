@@ -203,18 +203,21 @@ def is_idle(d):
 
 
 def wait_idle(d, limit, steady=IDLE_STEADY_S):
-    """Idle for `steady` seconds in a row. A single idle reading is not trusted: it flickers between turns."""
+    """Idle for `steady` seconds in a row. A single idle reading is not trusted: it flickers between turns.
+    `limit` is for it to become idle: a steady stretch that has begun is watched to its end, or a small limit
+    could never succeed."""
     end = time.time() + limit
     since = None
-    while time.time() < end:
+    while True:
         if is_idle(d):
             since = since or time.time()
             if time.time() - since >= steady:
                 return True
         else:
             since = None
+            if time.time() >= end:
+                return False
         time.sleep(2)
-    return False
 
 
 def wait_shell(target, limit=20):

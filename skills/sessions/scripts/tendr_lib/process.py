@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from .base import sh
+from .base import CLAUDE_DIR, sh
 
 # Launch flags tendr carries over on restart. Flags that decide which conversation
 # runs (--resume, --continue, --session-id, --fork-session, --name, --remote-control,
@@ -252,10 +252,17 @@ def carry_flags(argv):
 CLEAN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "claude-clean")
 
 
+def profile_env():
+    """CLAUDE_CONFIG_DIR as an assignment to put before a command, when it is set here: a tmux or herdr server that
+    already runs does not hand it to a new pane, and claude would start on ~/.claude."""
+    return ["CLAUDE_CONFIG_DIR=" + CLAUDE_DIR] if os.environ.get("CLAUDE_CONFIG_DIR") else []
+
+
 def launch_cmd(cwd, name, rc, flags=(), resume=None, exe="claude"):
     """The shell line that starts claude in a pane. It goes through claude-clean, which drops the desktop app's
     variables a tmux or herdr server can carry when it was first started from a desktop-app session."""
-    parts = [CLEAN, exe] + list(flags)
+    env = profile_env()
+    parts = (["env"] + env if env else []) + [CLEAN, exe] + list(flags)
     if resume:
         parts += ["--resume", resume]
     if rc:

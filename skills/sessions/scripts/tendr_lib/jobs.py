@@ -126,6 +126,66 @@ def next_run(text, made):
     return None
 
 
+def cron_field(spec, value, lo, hi):
+    """Does one cron field match? Supports *, */n, a, a/n (a to the end), a-b, a-b/n, wrapping a-b (22-2), lists."""
+    for part in spec.split(","):
+        step = 1
+        if "/" in part:
+            part, st = part.split("/", 1)
+            step = int(st)
+            if part not in ("*",) and "-" not in part:
+                part = "{}-{}".format(part, hi)  # 9/12 means 9, 21
+        if part == "*":
+            a, b = lo, hi
+        elif "-" in part:
+            a, b = (int(x) for x in part.split("-", 1))
+        else:
+            a = b = int(part)
+        if a <= b:
+            if a <= value <= b and (value - a) % step == 0:
+                return True
+        elif (value >= a or value <= b) and ((value - a) % (hi - lo + 1)) % step == 0:
+            return True
+    return False
+
+
+def cron_hits(expr, t):
+    """True if the 5-field cron expression fires in the local minute containing epoch t. Pure."""
+    try:
+        mi, ho, dom, mon, dow = expr.split()
+        lt = time.localtime(t)
+        wd = (lt.tm_wday + 1) % 7  # cron: 0 = Sunday
+        dows = cron_field(dow, wd, 0, 7) or (wd == 0 and cron_field(dow, 7, 0, 7))
+        doms = cron_field(dom, lt.tm_mday, 1, 31)
+        if dom != "*" and dow != "*":
+            day = doms or dows  # cron: either one when both are restricted
+        else:
+            day = doms and dows
+        return (
+            cron_field(mi, lt.tm_min, 0, 59)
+            and cron_field(ho, lt.tm_hour, 0, 23)
+            and cron_field(mon, lt.tm_mon, 1, 12)
+            and day
+        )
+    except Exception:
+        return True  # unparseable: assume it may fire, so stay away
+
+
+def run_time(expr, made):
+    """When a one-shot cron made at `made` runs: its expression's first match after that. None if that is unknown."""
+    f = (expr or "").split()
+    if not made or len(f) != 5 or not re.match(r"[\d*/, -]+$", " ".join(f)):
+        return None
+    d = time.localtime(made)
+    for i in range(367):
+        day = int(time.mktime((d.tm_year, d.tm_mon, d.tm_mday + i, 0, 0, 0, 0, 0, -1)))
+        if cron_hits(" ".join(["*", "*"] + f[2:]), day + 43200):
+            for t in range(day, day + 86400, 60):
+                if t > made and cron_hits(expr, t):
+                    return t
+    return None
+
+
 def parse_jobs(lines, start, now=None):
     """Crons, last wakeup and background tasks from transcript lines. Pure: tested on its own."""
     now = now or time.time()
@@ -243,9 +303,11 @@ def parse_jobs(lines, start, now=None):
     for c in crons.values():
         if c["id"] in cancelled:
             continue
-        if not c["recurring"] and c["next"] and c["next"] < now - 3600:
-            continue  # a one-shot that already ran
-        if c["recurring"] and c["expires"] < now:
+        if not c["recurring"]:
+            c["next"] = c["next"] or run_time(c["cron"], c["made"])  # a carry record does not say it
+            if c["next"] and c["next"] < now - 3600:
+                continue  # a one-shot that already ran
+        if (c["recurring"] or (c["made"] and not c["next"])) and c["expires"] < now:
             continue
         live_crons.append(c)
     if wake and wake["fire"] < now - 60:

@@ -20,11 +20,13 @@ from .sessions import MUX, kind_of, older, sessions
 
 NOTICE_STATE = os.path.join(STATE_DIR, "notice.json")
 VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)")
+# Only a folder known to be Claude Code's: under nvm the path holds Node's version.
+VERSION_DIR = re.compile(r"/(?:claude/versions/|claude-code[/@]|bundles/)(\d+\.\d+\.\d+)(?=[@/]|$)")
 
 
 def version_from_path(path):
     """2.1.353 from .../versions/2.1.353 or .../bundles/2.1.353@abc/... ; None if the path names no version. Pure."""
-    hits = VERSION_RE.findall(path or "")
+    hits = VERSION_DIR.findall(path or "")
     return hits[-1] if hits else None
 
 

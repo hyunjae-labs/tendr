@@ -45,6 +45,7 @@ def was_dropped(log_text, local_id, now):
 
 
 def running_name(local_id, sess_dir):
+    """What to call this running session (its id when it has no name), or None when it is not running."""
     for path in glob.glob(os.path.join(sess_dir, "*.json")):
         try:
             with open(path, encoding="utf-8") as fh:
@@ -52,7 +53,7 @@ def running_name(local_id, sess_dir):
         except (OSError, ValueError):
             continue
         if d.get("hostSessionId") == local_id or "local_{}".format(d.get("sessionId")) == local_id:
-            return d.get("name")
+            return d.get("name") or "(no name) " + str(d.get("sessionId") or local_id)[:8]
     return None
 
 

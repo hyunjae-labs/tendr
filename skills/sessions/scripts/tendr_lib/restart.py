@@ -14,6 +14,7 @@ from .base import (
     ME,
     RC_LOGIN,
     RC_TRUSTED,
+    RC_UP,
     RELAUNCH_WAIT_S,
     SESS_DIR,
     STATE_DIR,
@@ -25,8 +26,9 @@ from .base import (
     sh,
 )
 from .jobs import background_running, inventory, put_back, restore_file, show_inventory, transcript_of
-from .process import carry_flags, launch_cmd, proc_argv
+from .process import carry_flags, launch_cmd, proc_argv, profile_env
 from .sessions import (
+    current_screen,
     kind_of,
     label,
     pane_of,
@@ -40,7 +42,7 @@ from .sessions import (
     wait_session,
     wants_rc,
 )
-from .terminal import capture, draft, type_line
+from .terminal import capture, draft, rc_dropped_screen, type_line
 
 
 def reconnect_pane(d, fallback_restart=False):
@@ -53,6 +55,11 @@ def reconnect_pane(d, fallback_restart=False):
     link = wait_bridge(d["sessionId"], 20, old=d.get("bridgeSessionId"))
     if link:
         return "connected", link
+    # The link can come back under the address it had. The file alone does not prove that (it may still show the dead
+    # link), so the screen's last word must be that it is up.
+    old, scr = d.get("bridgeSessionId"), current_screen(d)
+    if old and (reload(d) or {}).get("bridgeSessionId") == old and RC_UP.search(scr) and not rc_dropped_screen(scr):
+        return "connected", old
     if RC_LOGIN.search(capture(p, 15)) and fallback_restart:
         # Seen once (2026-12-20, a 2.1.347 process): the old process refused with '/login'. A fresh process works.
         r = do_restart(d["pid"], 60, reconnect=True)
@@ -237,8 +244,15 @@ def self_worker(kind, d, extra):
     os.makedirs(STATE_DIR, exist_ok=True)
     tn = "tendr-{}-{}".format(kind, d["pid"])
     lg = os.path.join(STATE_DIR, "{}.log".format(tn))
-    cmd = "TENDR_LOG=1 CLAUDE_PID={} {} {} _{}_worker {}{} > {} 2>&1".format(
-        d["pid"], shlex.quote(sys.executable), shlex.quote(ME), kind, d["pid"], extra, shlex.quote(lg)
+    cmd = "env {} TENDR_LOG=1 CLAUDE_PID={} {} {} _{}_worker {}{} > {} 2>&1".format(
+        " ".join(shlex.quote(x) for x in profile_env()),
+        d["pid"],
+        shlex.quote(sys.executable),
+        shlex.quote(ME),
+        kind,
+        d["pid"],
+        extra,
+        shlex.quote(lg),
     )
     if kind_of(d) == "tmux" and has_tmux():
         sh(

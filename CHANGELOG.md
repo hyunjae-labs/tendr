@@ -7,6 +7,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.27] - 2026-12-29
+
+**Auto mode stops when you turn it off, and closing or restoring checks once more before it acts.**
+
+### Fixed
+
+- `tendr auto off` ends every waiting check. Before, one could stay behind and go on restarting sessions.
+- A failed `auto on` or `close --archived --auto 1` no longer turns itself on at the next login. If one failed for you earlier, run `tendr auto off` or `tendr close --archived --auto 0` once.
+- Auto mode also updates sessions with an hourly or half-hourly cron, between two runs.
+- `close --yes` looks again after waiting and leaves a session open if a cron or background work was started meanwhile. One herdr error no longer stops the sessions after it.
+- `restore --run` refuses a short id that fits several conversations, never starts one twice, keeps names with quotes whole, and uses Remote Control only for sessions that had it.
+- Names that end in `-app`, `-tmux` or `-herdr`, such as `mobile-app`, stay whole.
+- With Claude Code from npm under nvm, the update notice no longer takes Node's version for Claude Code's.
+- With `CLAUDE_CONFIG_DIR` set, `new`, `restore` and `restart` start Claude in that profile.
+- `reconnect` recognises a link that came back under its old address, `stop self --force` also ends a session with a background shell, and a small `--wait` works.
+- When the app starts a session, Claude is no longer told by mistake that it was refused, and two refused ones no longer share one brief.
+
+### How to update
+
+`claude plugin marketplace update clauder`, then `claude plugin update tendr@clauder`.
+
 ## [0.9.26] - 2026-12-29
 
 **The notice about a held message names a cause only when it is known, and `tendr inbound` is stricter.**
